@@ -181,7 +181,7 @@ class _StockLinkAppState extends State<StockLinkApp> {
           onBack: () => _navigateTo(_activeDashboardRoute),
         );
 
-      case '/edit-profile':
+      case '/profile':
         return EditProfileScreen(
           userRole: _activeRole,
           userName: _activeUserName,
@@ -218,6 +218,13 @@ class _StockLinkAppState extends State<StockLinkApp> {
 
       case '/orders':
         return OrdersScreen(
+          onBack: () => _navigateTo(_activeDashboardRoute),
+        );
+
+      case '/edit-profile':
+        return EditProfileScreen(
+          userRole: _activeRole,
+          userName: _activeUserName,
           onBack: () => _navigateTo(_activeDashboardRoute),
         );
 

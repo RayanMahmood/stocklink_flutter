@@ -47,12 +47,14 @@ class ShopkeeperDashboard extends StatelessWidget {
       onNavTap: (index) {
         if (onNavigate == null) return;
         if (index == 1) onNavigate!('/catalog');
-        if (index == 2) onNavigate!('/cart');
+        if (index == 2) onNavigate!('/orders');
         if (index == 3) onNavigate!('/profile');
       },
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+      body: SingleChildScrollView(
+        physics: const BouncingScrollPhysics(),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
           // "Best Prices Compare & Save More" Promo Banner Card
           Container(
             padding: const EdgeInsets.all(18),
@@ -222,8 +224,9 @@ class ShopkeeperDashboard extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
+    ),
+  );
+}
 
   Widget _buildCategoryCard(String title, IconData icon, Color color) {
     return Expanded(

@@ -138,12 +138,12 @@ class DashboardShell extends StatelessWidget {
         label: 'Catalog',
       ),
       BottomNavigationBarItem(
-        icon: Icon(Icons.bar_chart_rounded),
-        label: 'Compare',
-      ),
-      BottomNavigationBarItem(
         icon: Icon(Icons.receipt_long_rounded),
         label: 'Orders',
+      ),
+      BottomNavigationBarItem(
+        icon: Icon(Icons.person_rounded),
+        label: 'Profile',
       ),
     ];
   }
