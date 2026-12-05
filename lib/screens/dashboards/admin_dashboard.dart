@@ -1955,10 +1955,10 @@ class _AdminDashboardState extends State<AdminDashboard>
 
   Future<void> _approveDispute(String docId, String requestId, String targetSupplier) async {
     try {
-      await FirebaseFirestore.instance.collection('disputes').doc(docId).update({
+      await FirebaseFirestore.instance.collection('disputes').doc(docId).set({
         'status': 'RETURN_APPROVED',
         'updatedAt': FieldValue.serverTimestamp(),
-      });
+      }, SetOptions(merge: true));
 
       final snap = await FirebaseFirestore.instance
           .collection('users')
@@ -1966,10 +1966,10 @@ class _AdminDashboardState extends State<AdminDashboard>
           .get();
 
       for (final doc in snap.docs) {
-        await doc.reference.update({
+        await doc.reference.set({
           'demeritPoints': FieldValue.increment(1),
           'updatedAt': FieldValue.serverTimestamp(),
-        });
+        }, SetOptions(merge: true));
       }
 
       await _logAdminAction(
@@ -1996,10 +1996,10 @@ class _AdminDashboardState extends State<AdminDashboard>
 
   Future<void> _rejectDispute(String docId, String requestId) async {
     try {
-      await FirebaseFirestore.instance.collection('disputes').doc(docId).update({
+      await FirebaseFirestore.instance.collection('disputes').doc(docId).set({
         'status': 'REJECTED',
         'updatedAt': FieldValue.serverTimestamp(),
-      });
+      }, SetOptions(merge: true));
 
       await _logAdminAction(
         'RETURN_REJECTED',
@@ -2223,10 +2223,10 @@ class _AdminDashboardState extends State<AdminDashboard>
   Future<void> _updateUserDemerits(String uid, int newPoints) async {
     final clamped = newPoints < 0 ? 0 : newPoints;
     try {
-      await FirebaseFirestore.instance.collection('users').doc(uid).update({
+      await FirebaseFirestore.instance.collection('users').doc(uid).set({
         'demeritPoints': clamped,
         'updatedAt': FieldValue.serverTimestamp(),
-      });
+      }, SetOptions(merge: true));
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Updated user demerit points successfully!'), backgroundColor: AppTheme.success),
@@ -2244,10 +2244,10 @@ class _AdminDashboardState extends State<AdminDashboard>
   Future<void> _toggleBanUser(String uid, bool currentlyBanned) async {
     final newStatus = currentlyBanned ? 'approved' : 'banned';
     try {
-      await FirebaseFirestore.instance.collection('users').doc(uid).update({
+      await FirebaseFirestore.instance.collection('users').doc(uid).set({
         'approvalStatus': newStatus,
         'updatedAt': FieldValue.serverTimestamp(),
-      });
+      }, SetOptions(merge: true));
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(

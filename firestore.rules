@@ -24,7 +24,6 @@ service cloud.firestore {
         && (getUserData().role in ['company', 'wholesaler']);
     }
 
-    // Secure Admin Verification (Supports custom claims, admin doc, role == 'admin', and fallback email)
     function isAdmin() {
       return signedIn() && (
         request.auth.token.admin == true
@@ -51,35 +50,37 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // Immutable Root Admins Collection (Managed only via Admin SDK / Console)
+    // =======================================================
+    // 2. DISPUTES & RETURNS COLLECTION
+    // =======================================================
+    match /disputes/{disputeId} {
+      allow read, write: if signedIn();
+    }
+
+    // Immutable Root Admins Collection
     match /admins/{uid} {
       allow read: if signedIn();
       allow write: if false;
     }
 
     // =======================================================
-    // 2. USER PRIVATE CARTS
+    // 3. USER PRIVATE CARTS
     // =======================================================
     match /carts/{uid}/items/{itemId} {
       allow read, write: if isSelf(uid) || isAdmin();
     }
 
     // =======================================================
-    // 3. PRODUCTS COLLECTION — STRICT SELLER OWNERSHIP & ROBUST STOCK REDUCTION
+    // 4. PRODUCTS COLLECTION
     // =======================================================
     match /products/{productId} {
       allow read: if signedIn();
 
-      // Only approved sellers or admin can create products
       allow create: if isAdmin() || (
         isApprovedSeller()
         && request.resource.data.sellerId == request.auth.uid
       );
 
-      // UPDATE RULE:
-      // 1. Seller Owner or Admin can update any product field.
-      // 2. Non-seller buyers can update ONLY stock, stockCount, lastOrderId, and updatedAt IF:
-      //    - Stock is >= 0 and lastOrderId is present.
       allow update: if isAdmin() || (
         signedIn() && (
           (resource.data.sellerId == request.auth.uid && request.resource.data.sellerId == request.auth.uid)
@@ -97,23 +98,21 @@ service cloud.firestore {
         && resource.data.sellerId == request.auth.uid
       );
 
-      // Immutable Append-Only Inventory Audit Logs
       match /inventory_logs/{logId} {
         allow read: if signedIn() && (
           isAdmin() || get(/databases/$(database)/documents/products/$(productId)).data.sellerId == request.auth.uid
         );
         allow create: if signedIn() && request.resource.data.productId == productId;
-        allow update, delete: if false; // Impossible to edit or delete history
+        allow update, delete: if false;
       }
     }
 
     // =======================================================
-    // 4. ORDERS COLLECTION & FIELD-LEVEL SECURITY RULES
+    // 5. ORDERS COLLECTION
     // =======================================================
     match /orders/{orderId} {
       allow read: if signedIn();
 
-      // CREATION: Buyer sets self as buyerId, initial status 'pending', transporterId empty
       allow create: if signedIn() && (
         (request.resource.data.buyerId == request.auth.uid
           && request.resource.data.status == 'pending'
@@ -123,23 +122,19 @@ service cloud.firestore {
         || isAdmin()
       );
 
-      // FIELD-LEVEL UPDATE PERMISSIONS & STATUS TRANSITIONS
       allow update: if signedIn() && (
         isAdmin() || (
-          // BUYER: Can ONLY cancel pending orders (cannot change items, prices, sellerId, or buyerId)
           (resource.data.buyerId == request.auth.uid
             && request.resource.data.status == 'cancelled'
             && resource.data.status == 'pending'
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']))
           ||
-          // SELLER: Can update status (pending -> confirmed/rejected -> dispatched -> delivered) & assign transporter
           (resource.data.sellerId == request.auth.uid
             && request.resource.data.buyerId == resource.data.buyerId
             && request.resource.data.items == resource.data.items
             && request.resource.data.subtotal == resource.data.subtotal
             && request.resource.data.total == resource.data.total)
           ||
-          // TRANSPORTER: Can update delivery status on assigned orders
           (resource.data.transporterId == request.auth.uid
             && request.resource.data.buyerId == resource.data.buyerId
             && request.resource.data.sellerId == resource.data.sellerId
@@ -151,18 +146,15 @@ service cloud.firestore {
 
       allow delete: if isAdmin();
 
-      // TRANSPORTER QUOTES SUBCOLLECTION
       match /delivery_quotes/{quoteId} {
         allow read: if signedIn();
 
-        // Quote Creation: Only approved transporters in order.deliveryCity, quoteAmount > 0
         allow create: if signedIn()
           && isTransporterApproved(request.auth.uid, get(/databases/$(database)/documents/orders/$(orderId)).data.deliveryCity)
           && request.resource.data.transporterId == request.auth.uid
           && request.resource.data.quoteAmount > 0
           && request.resource.data.status == 'pending';
 
-        // Quote Update/Delete: Only quote owner when pending (cannot modify after acceptance!)
         allow update, delete: if signedIn() && (
           isAdmin()
           || (resource.data.transporterId == request.auth.uid && resource.data.status == 'pending')
