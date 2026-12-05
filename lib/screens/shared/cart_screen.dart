@@ -7,6 +7,9 @@ import '../../models/cart_item.dart';
 import '../../providers/cart_provider.dart';
 import '../../providers/session_provider.dart';
 import '../../services/order_service.dart';
+import 'location_picker_screen.dart';
+import '../../models/location_result.dart';
+
 
 class CartScreen extends StatefulWidget {
   final VoidCallback? onBack;
@@ -137,6 +140,23 @@ class _CartScreenState extends State<CartScreen> {
                         prefixIcon: const Icon(
                           Icons.location_on_outlined,
                           color: AppTheme.blue,
+                        ),
+                        suffixIcon: IconButton(
+                          icon: const Icon(Icons.map_rounded, color: AppTheme.blue),
+                          tooltip: 'Pick location on Google Map',
+                          onPressed: () async {
+                            final result = await Navigator.push<LocationResult>(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => LocationPickerScreen(
+                                  initialAddress: destinationController.text,
+                                ),
+                              ),
+                            );
+                            if (result != null) {
+                              destinationController.text = result.address;
+                            }
+                          },
                         ),
                       ),
                     ),

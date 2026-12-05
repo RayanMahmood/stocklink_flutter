@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../../theme/app_theme.dart';
 import '../../models/models.dart';
+import 'location_picker_screen.dart';
 
 class OrderMapScreen extends StatefulWidget {
   final UserRole viewerRole;
@@ -19,12 +21,21 @@ class OrderMapScreen extends StatefulWidget {
 }
 
 class _OrderMapScreenState extends State<OrderMapScreen> {
+  GoogleMapController? _mapController;
+
+  // Real GPS Coordinates (Islamabad B2B Logistics Route Example)
+  static const LatLng _pickupLatLng = LatLng(33.6600, 73.0500); // Warehouse, Sector I-9
+  static const LatLng _driverLatLng = LatLng(33.6750, 73.0600); // Live Driver Truck
+  LatLng _deliveryLatLng = const LatLng(33.6844, 73.0479); // Apex Store, Sector F-10
+
+  MapType _currentMapType = MapType.normal;
   bool _disputeSubmitted = false;
   String _disputeReason = '';
   double _userRating = 5.0;
   bool _hasRatedDriver = false;
   bool _orderDelivered = false;
   bool _absentReceiverReported = false;
+  String _deliveryAddressLabel = 'Apex Tech Plaza, Sector F-10 Commercial Area, Islamabad';
 
   void _showDriverRatingModal() {
     final commentController = TextEditingController();
@@ -72,8 +83,6 @@ class _OrderMapScreenState extends State<OrderMapScreen> {
                     style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
                   ),
                   const SizedBox(height: 16),
-
-                  // 5 Star Interactive Rating Row
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: List.generate(5, (index) {
@@ -95,7 +104,6 @@ class _OrderMapScreenState extends State<OrderMapScreen> {
                     }),
                   ),
                   const SizedBox(height: 12),
-
                   TextField(
                     controller: commentController,
                     maxLines: 2,
@@ -148,6 +156,7 @@ class _OrderMapScreenState extends State<OrderMapScreen> {
       'Fake / Fraudulent Product',
       'Damaged Electronics Cargo',
       'Refused Delivery / Non-Acceptance',
+      'Other Dispute'
     ];
 
     showDialog(
@@ -161,162 +170,10 @@ class _OrderMapScreenState extends State<OrderMapScreen> {
               title: const Row(
                 children: [
                   Icon(Icons.report_problem_rounded,
-                      color: AppTheme.error, size: 24),
+                      color: AppTheme.error, size: 28),
                   SizedBox(width: 8),
                   Text(
-                    'Report Fraud / Request Return',
-                    style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w900,
-                        color: AppTheme.navy),
-                  ),
-                ],
-              ),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Order Ref: #ORD-89A12',
-                      style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: AppTheme.textMuted)),
-                  const SizedBox(height: 12),
-                  const Text('Reason for Complaint / Return',
-                      style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: AppTheme.textMuted)),
-                  const SizedBox(height: 4),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: AppTheme.surface,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: AppTheme.border),
-                    ),
-                    child: DropdownButtonHideUnderline(
-                      child: DropdownButton<String>(
-                        value: selectedReason,
-                        isExpanded: true,
-                        style: const TextStyle(
-                            fontWeight: FontWeight.w700,
-                            color: AppTheme.navy,
-                            fontSize: 13),
-                        items: reasons
-                            .map((r) =>
-                                DropdownMenuItem(value: r, child: Text(r)))
-                            .toList(),
-                        onChanged: (val) {
-                          if (val != null) {
-                            setDialogState(() {
-                              selectedReason = val;
-                            });
-                          }
-                        },
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  const Text('Details & Fraud Evidence',
-                      style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: AppTheme.textMuted)),
-                  const SizedBox(height: 4),
-                  TextField(
-                    controller: reasonController,
-                    maxLines: 2,
-                    decoration: AppTheme.inputDecoration(
-                        hintText:
-                            'Describe defect or fraud details for StockLink Admin investigation...'),
-                  ),
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Cancel',
-                      style: TextStyle(color: AppTheme.textMuted)),
-                ),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.error,
-                    minimumSize: const Size(140, 40),
-                  ),
-                  onPressed: () {
-                    final notes = reasonController.text.trim();
-                    setState(() {
-                      _disputeSubmitted = true;
-                      _disputeReason =
-                          '$selectedReason ${notes.isNotEmpty ? "($notes)" : ""}';
-
-                      MockData.sampleReturnRequests.insert(
-                        0,
-                        OrderReturnRequest(
-                          requestId:
-                              'RET-${DateTime.now().millisecondsSinceEpoch % 10000}',
-                          orderId: 'ORD-89A12',
-                          productName: 'NVidia GeForce RTX 4080 Super 16GB GPU',
-                          requesterRole: 'Shopkeeper',
-                          requesterName: 'Apex Store',
-                          targetSupplier: 'National Hardware Ltd',
-                          reason: _disputeReason,
-                          amount: 320000.0,
-                          status: 'PENDING_INVESTIGATION',
-                          createdAt: DateTime.now(),
-                        ),
-                      );
-                    });
-
-                    Navigator.pop(context);
-
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                            'Dispute submitted! StockLink Admin is now investigating.'),
-                        backgroundColor: AppTheme.warning,
-                      ),
-                    );
-                  },
-                  child: const Text('Submit to Admin',
-                      style: TextStyle(
-                          fontSize: 12.5, fontWeight: FontWeight.w800)),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
-  }
-
-  // DRIVER ACTION: REPORT ABSENT RECEIVER TO ADMIN
-  void _showAbsentReceiverModal() {
-    final notesController = TextEditingController();
-    String selectedReason = 'Receiver / Shopkeeper Not Present';
-    final reasons = [
-      'Receiver / Shopkeeper Not Present',
-      'Receiver Unreachable via Phone',
-      'Refused Entry / Shop Closed',
-    ];
-
-    showDialog(
-      context: context,
-      builder: (context) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return AlertDialog(
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(24)),
-              title: const Row(
-                children: [
-                  Icon(Icons.person_off_rounded,
-                      color: AppTheme.error, size: 26),
-                  SizedBox(width: 8),
-                  Text(
-                    'Report Absent Receiver',
+                    'Report Order Dispute / Return',
                     style: TextStyle(
                         fontSize: 16.5,
                         fontWeight: FontWeight.w900,
@@ -328,67 +185,37 @@ class _OrderMapScreenState extends State<OrderMapScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Order Ref: #ORD-89A12',
-                      style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: AppTheme.textMuted)),
-                  const SizedBox(height: 4),
-                  const Text('Customer: Apex Store (Tariq Mehmood)',
-                      style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: AppTheme.navy)),
-                  const SizedBox(height: 12),
-                  const Text('Reason for Absence Report',
-                      style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: AppTheme.textMuted)),
-                  const SizedBox(height: 4),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: AppTheme.surface,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: AppTheme.border),
-                    ),
-                    child: DropdownButtonHideUnderline(
-                      child: DropdownButton<String>(
-                        value: selectedReason,
-                        isExpanded: true,
-                        style: const TextStyle(
-                            fontWeight: FontWeight.w700,
-                            color: AppTheme.navy,
-                            fontSize: 13),
-                        items: reasons
-                            .map((r) =>
-                                DropdownMenuItem(value: r, child: Text(r)))
-                            .toList(),
-                        onChanged: (val) {
-                          if (val != null) {
-                            setDialogState(() {
-                              selectedReason = val;
-                            });
-                          }
-                        },
-                      ),
-                    ),
+                  const Text(
+                    'Select Reason for Dispute:',
+                    style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.bold,
+                        color: AppTheme.navy),
+                  ),
+                  const SizedBox(height: 6),
+                  DropdownButtonFormField<String>(
+                    value: selectedReason,
+                    decoration: AppTheme.inputDecoration(hintText: 'Select reason'),
+                    items: reasons
+                        .map((r) => DropdownMenuItem(
+                              value: r,
+                              child: Text(r,
+                                  style: const TextStyle(fontSize: 12.5)),
+                            ))
+                        .toList(),
+                    onChanged: (val) {
+                      if (val != null) {
+                        setDialogState(() => selectedReason = val);
+                      }
+                    },
                   ),
                   const SizedBox(height: 12),
-                  const Text('Additional Notes for Admin Investigation',
-                      style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: AppTheme.textMuted)),
-                  const SizedBox(height: 4),
                   TextField(
-                    controller: notesController,
-                    maxLines: 2,
+                    controller: reasonController,
+                    maxLines: 3,
                     decoration: AppTheme.inputDecoration(
                         hintText:
-                            'e.g. Arrived at F-10 Plaza at 3:15 PM, shop shutter down, phone busy.'),
+                            'Provide detailed evidence notes for StockLink Admin review...'),
                   ),
                 ],
               ),
@@ -401,25 +228,25 @@ class _OrderMapScreenState extends State<OrderMapScreen> {
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppTheme.error,
-                    minimumSize: const Size(140, 40),
+                    minimumSize: const Size(130, 40),
                   ),
                   onPressed: () {
                     setState(() {
-                      _absentReceiverReported = true;
+                      _disputeSubmitted = true;
+                      _disputeReason = selectedReason;
                     });
                     Navigator.pop(context);
-
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
                         content: Text(
-                            'Reported Absent Receiver! StockLink Admin will investigate and contact receiver.'),
+                            'Dispute submitted to StockLink Admin! Escalated for investigation.'),
                         backgroundColor: AppTheme.error,
                       ),
                     );
                   },
-                  child: const Text('Report to Admin',
-                      style: TextStyle(
-                          fontSize: 12.5, fontWeight: FontWeight.w800)),
+                  child: const Text('Submit Case',
+                      style:
+                          TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
                 ),
               ],
             );
@@ -429,13 +256,102 @@ class _OrderMapScreenState extends State<OrderMapScreen> {
     );
   }
 
+  void _showAbsentReceiverModal() {
+    showDialog(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          title: const Row(
+            children: [
+              Icon(Icons.person_off_rounded, color: AppTheme.error, size: 28),
+              SizedBox(width: 8),
+              Text(
+                'Report Absent Receiver',
+                style: TextStyle(
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.w900,
+                    color: AppTheme.navy),
+              ),
+            ],
+          ),
+          content: const Text(
+            'Confirm that the shopkeeper/receiver is absent or unreachable at the destination delivery address. StockLink Admin will freeze order payout and assist.',
+            style: TextStyle(fontSize: 13, color: AppTheme.textMuted),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel',
+                  style: TextStyle(color: AppTheme.textMuted)),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.error,
+                minimumSize: const Size(140, 40),
+              ),
+              onPressed: () {
+                setState(() {
+                  _absentReceiverReported = true;
+                });
+                Navigator.pop(context);
+
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text(
+                        'Reported Absent Receiver! StockLink Admin will investigate and contact receiver.'),
+                    backgroundColor: AppTheme.error,
+                  ),
+                );
+              },
+              child: const Text('Report to Admin',
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<void> _openLocationPicker() async {
+    final result = await Navigator.push<LocationResult>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => LocationPickerScreen(
+          initialLatitude: _deliveryLatLng.latitude,
+          initialLongitude: _deliveryLatLng.longitude,
+          initialAddress: _deliveryAddressLabel,
+        ),
+      ),
+    );
+
+    if (result != null) {
+      setState(() {
+        _deliveryLatLng = LatLng(result.latitude, result.longitude);
+        _deliveryAddressLabel = result.address;
+      });
+
+      _mapController?.animateCamera(
+        CameraUpdate.newLatLngZoom(_deliveryLatLng, 15.0),
+      );
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Updated delivery spot on Google Map: ${result.address}'),
+          backgroundColor: AppTheme.success,
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDriver = widget.viewerRole == UserRole.transporter;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Live Tracking #ORD-89A12'),
+        title: const Text('Live Google Map #ORD-89A12'),
         leading: widget.onBack != null
             ? IconButton(
                 icon: const Icon(Icons.arrow_back_rounded),
@@ -443,13 +359,37 @@ class _OrderMapScreenState extends State<OrderMapScreen> {
               )
             : null,
         actions: [
+          IconButton(
+            icon: const Icon(Icons.edit_location_alt_rounded),
+            tooltip: 'Pick Delivery Spot on Map',
+            onPressed: _openLocationPicker,
+          ),
+          PopupMenuButton<MapType>(
+            icon: const Icon(Icons.layers_rounded),
+            tooltip: 'Map View Type',
+            onSelected: (type) => setState(() => _currentMapType = type),
+            itemBuilder: (_) => [
+              const PopupMenuItem(
+                value: MapType.normal,
+                child: Text('Default Map'),
+              ),
+              const PopupMenuItem(
+                value: MapType.satellite,
+                child: Text('Satellite View'),
+              ),
+              const PopupMenuItem(
+                value: MapType.hybrid,
+                child: Text('Hybrid View'),
+              ),
+            ],
+          ),
           Padding(
-            padding: const EdgeInsets.only(right: 12),
+            padding: const EdgeInsets.only(right: 8),
             child: ElevatedButton.icon(
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppTheme.blue,
-                minimumSize: const Size(90, 36),
-                padding: const EdgeInsets.symmetric(horizontal: 10),
+                minimumSize: const Size(85, 36),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
               ),
               onPressed: () {
                 final phone = isDriver ? '+92 301 5554321' : '+92 333 7778899';
@@ -459,9 +399,9 @@ class _OrderMapScreenState extends State<OrderMapScreen> {
                   SnackBar(content: Text('Calling $person: $phone')),
                 );
               },
-              icon: const Icon(Icons.phone_rounded, size: 16),
+              icon: const Icon(Icons.phone_rounded, size: 15),
               label: Text(isDriver ? 'Call Receiver' : 'Call Driver',
-                  style: const TextStyle(fontSize: 12)),
+                  style: const TextStyle(fontSize: 11.5)),
             ),
           ),
         ],
@@ -469,87 +409,136 @@ class _OrderMapScreenState extends State<OrderMapScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            // Custom Map View Container
+            // Google Map View Component
             Expanded(
-              child: Container(
-                width: double.infinity,
-                decoration: const BoxDecoration(
-                  color: Color(0xFFCBD5E1),
-                ),
-                child: Stack(
-                  children: [
-                    // Custom Painter for Map Grid and Route Lines
-                    Positioned.fill(
-                      child: CustomPaint(
-                        painter: _MapCanvasPainter(),
-                      ),
+              child: Stack(
+                children: [
+                  GoogleMap(
+                    initialCameraPosition: CameraPosition(
+                      target: _driverLatLng,
+                      zoom: 13.5,
                     ),
-
-                    // Driver Location Pin
-                    Positioned(
-                      top: 140,
-                      left: 100,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: AppTheme.blue,
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: Colors.white, width: 1.5),
+                    mapType: _currentMapType,
+                    myLocationEnabled: false,
+                    zoomControlsEnabled: true,
+                    compassEnabled: true,
+                    onMapCreated: (controller) {
+                      _mapController = controller;
+                    },
+                    polylines: {
+                      Polyline(
+                        polylineId: const PolylineId('delivery_route'),
+                        points: [_pickupLatLng, _driverLatLng, _deliveryLatLng],
+                        color: AppTheme.blue,
+                        width: 5,
+                      ),
+                    },
+                    markers: {
+                      Marker(
+                        markerId: const MarkerId('pickup_warehouse'),
+                        position: _pickupLatLng,
+                        infoWindow: const InfoWindow(
+                          title: 'Warehouse Pickup',
+                          snippet: 'Sector I-9 Logistics Hub, Islamabad',
                         ),
-                        child: const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text('🚛', style: TextStyle(fontSize: 14)),
-                            SizedBox(width: 4),
-                            Text(
-                              'Kamran Khan (ABC-1234)',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w800,
-                                fontSize: 11.5,
+                        icon: BitmapDescriptor.defaultMarkerWithHue(
+                            BitmapDescriptor.hueOrange),
+                      ),
+                      Marker(
+                        markerId: const MarkerId('driver_vehicle'),
+                        position: _driverLatLng,
+                        infoWindow: const InfoWindow(
+                          title: '🚛 Driver Kamran Khan',
+                          snippet: 'Isuzu 3-Ton Truck (ABC-1234) • En-route',
+                        ),
+                        icon: BitmapDescriptor.defaultMarkerWithHue(
+                            BitmapDescriptor.hueAzure),
+                      ),
+                      Marker(
+                        markerId: const MarkerId('delivery_destination'),
+                        position: _deliveryLatLng,
+                        infoWindow: InfoWindow(
+                          title: '📍 Delivery Spot',
+                          snippet: _deliveryAddressLabel,
+                        ),
+                        icon: BitmapDescriptor.defaultMarkerWithHue(
+                            BitmapDescriptor.hueRed),
+                      ),
+                    },
+                  ),
+
+                  // Map Floating Banner: Selected Location Action
+                  Positioned(
+                    top: 12,
+                    left: 12,
+                    right: 12,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: AppTheme.navy,
+                        borderRadius: BorderRadius.circular(14),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Colors.black26,
+                            blurRadius: 8,
+                            offset: Offset(0, 2),
+                          )
+                        ],
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.navigation_rounded,
+                              color: Colors.white, size: 20),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Live Google Maps Navigation',
+                                  style: TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 12),
+                                ),
+                                Text(
+                                  'Destination: $_deliveryAddressLabel',
+                                  style: const TextStyle(
+                                      color: Colors.white70, fontSize: 10.5),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                            ),
+                          ),
+                          InkWell(
+                            onTap: _openLocationPicker,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 5),
+                              decoration: BoxDecoration(
+                                color: AppTheme.blue,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: const Text(
+                                'Select Location',
+                                style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.bold),
                               ),
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     ),
-
-                    // Delivery Spot Pin
-                    Positioned(
-                      bottom: 100,
-                      right: 80,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: AppTheme.surface,
-                          borderRadius: BorderRadius.circular(8),
-                          border:
-                              Border.all(color: AppTheme.border, width: 1.5),
-                        ),
-                        child: const Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text('📍', style: TextStyle(fontSize: 14)),
-                            Text(
-                              'Apex Tech Store',
-                              style: TextStyle(
-                                color: AppTheme.navy,
-                                fontWeight: FontWeight.w800,
-                                fontSize: 10,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
 
-            // Info Card (Adapts to Driver vs Customer)
+            // Order Status & Info Card
             Padding(
               padding: const EdgeInsets.all(16.0),
               child: Container(
@@ -557,7 +546,6 @@ class _OrderMapScreenState extends State<OrderMapScreen> {
                 decoration: AppTheme.cardDecoration(borderRadius: 22),
                 child: Column(
                   children: [
-                    // Driver vs Customer Info Tile
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
@@ -608,7 +596,6 @@ class _OrderMapScreenState extends State<OrderMapScreen> {
                       ),
                     ),
                     const SizedBox(height: 12),
-
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
@@ -665,23 +652,23 @@ class _OrderMapScreenState extends State<OrderMapScreen> {
                       ],
                     ),
                     const SizedBox(height: 10),
-
-                    const Align(
+                    Align(
                       alignment: Alignment.centerLeft,
                       child: Text(
-                        '📍 Apex Tech Plaza, Sector F-10 Commercial Area, Islamabad',
-                        style: TextStyle(
+                        '📍 $_deliveryAddressLabel',
+                        style: const TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w700,
                           color: AppTheme.navy,
                         ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                     const SizedBox(height: 14),
 
-                    // ROLE-SPECIFIC ACTION BUTTONS
+                    // Action Buttons
                     if (isDriver) ...[
-                      // DRIVER ACTIONS: Mark Delivered & Report Absent Receiver
                       Row(
                         children: [
                           Expanded(
@@ -737,7 +724,6 @@ class _OrderMapScreenState extends State<OrderMapScreen> {
                         ],
                       ),
                     ] else ...[
-                      // CUSTOMER ACTIONS: Rate Driver & Report Fraud
                       Row(
                         children: [
                           Expanded(
@@ -793,43 +779,4 @@ class _OrderMapScreenState extends State<OrderMapScreen> {
       ),
     );
   }
-}
-
-// Custom Painter for Map visualization simulation
-class _MapCanvasPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final roadPaint = Paint()
-      ..color = const Color(0xCCFFFFFF)
-      ..strokeWidth = 14
-      ..style = PaintingStyle.stroke;
-
-    final routePaint = Paint()
-      ..color = AppTheme.blue
-      ..strokeWidth = 6
-      ..style = PaintingStyle.stroke;
-
-    // Draw background roads
-    final path1 = Path()
-      ..moveTo(0, size.height * 0.3)
-      ..lineTo(size.width, size.height * 0.5);
-
-    final path2 = Path()
-      ..moveTo(size.width * 0.2, 0)
-      ..lineTo(size.width * 0.8, size.height);
-
-    canvas.drawPath(path1, roadPaint);
-    canvas.drawPath(path2, roadPaint);
-
-    // Draw blue active route line connecting driver to spot
-    final routePath = Path()
-      ..moveTo(120, 150)
-      ..cubicTo(size.width * 0.5, 200, size.width * 0.4, size.height - 180,
-          size.width - 90, size.height - 120);
-
-    canvas.drawPath(routePath, routePaint);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

@@ -5,6 +5,9 @@ import 'package:image_picker/image_picker.dart';
 import '../../theme/app_theme.dart';
 import '../../models/models.dart';
 import '../../providers/session_provider.dart';
+import '../shared/location_picker_screen.dart';
+import '../../models/location_result.dart';
+
 
 class RegisterScreen extends StatefulWidget {
   final VoidCallback? onRegisterSubmitted;
@@ -108,6 +111,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
       TextEditingController(text: 'tariq@apexstore.com');
   final _shopkeeperPhoneController =
       TextEditingController(text: '+92 301 5554321');
+  final _shopkeeperAddressController =
+      TextEditingController(text: 'Apex Tech Plaza, Sector F-10, Islamabad');
   final _shopkeeperCnicController =
       TextEditingController(text: '35201-9876543-3');
   final _shopkeeperPasswordController =
@@ -121,6 +126,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
       TextEditingController(text: 'fleet@expresstech.com');
   final _transporterPhoneController =
       TextEditingController(text: '+92 333 7778899');
+  final _transporterDepotController =
+      TextEditingController(text: 'Cargo Terminal 4, I-9 Freight Hub, Islamabad');
+
   final _transporterPasswordController =
       TextEditingController(text: 'Password123');
   final _transporterConfirmPasswordController =
@@ -153,6 +161,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     _shopkeeperOwnerNameController.dispose();
     _shopkeeperEmailController.dispose();
     _shopkeeperPhoneController.dispose();
+    _shopkeeperAddressController.dispose();
     _shopkeeperCnicController.dispose();
     _shopkeeperPasswordController.dispose();
     _shopkeeperConfirmPasswordController.dispose();
@@ -160,10 +169,29 @@ class _RegisterScreenState extends State<RegisterScreen> {
     _transporterNameController.dispose();
     _transporterEmailController.dispose();
     _transporterPhoneController.dispose();
+    _transporterDepotController.dispose();
+
     _transporterPasswordController.dispose();
     _transporterConfirmPasswordController.dispose();
     _transporterCnicController.dispose();
     super.dispose();
+  }
+
+  Future<void> _pickMapLocation(TextEditingController controller) async {
+    final result = await Navigator.push<LocationResult>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => LocationPickerScreen(
+          initialAddress: controller.text,
+        ),
+      ),
+    );
+
+    if (result != null && mounted) {
+      setState(() {
+        controller.text = result.address;
+      });
+    }
   }
 
   Future<void> _pickFile(Function(XFile, String) onSelected) async {
@@ -489,7 +517,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
         TextField(
             controller: _companyHeadOfficeController,
             decoration: AppTheme.inputDecoration(
-                hintText: 'Sector I-9 Industrial Area, Islamabad')),
+                hintText: 'Sector I-9 Industrial Area, Islamabad',
+                suffixIcon: IconButton(
+                  icon: const Icon(Icons.my_location_rounded, color: AppTheme.blue),
+                  tooltip: 'Select on Google Maps',
+                  onPressed: () => _pickMapLocation(_companyHeadOfficeController),
+                ))),
+
         const SizedBox(height: 12),
         _buildFieldLabel('Company Type', isMandatory: false),
         Container(
@@ -706,6 +740,22 @@ class _RegisterScreenState extends State<RegisterScreen> {
             controller: _wholesalerOwnerNameController,
             decoration: AppTheme.inputDecoration(hintText: 'Muhammad Ali')),
         const SizedBox(height: 12),
+        _buildFieldLabel('Warehouse / Store Name'),
+        TextField(
+            controller: _wholesalerWarehouseNameController,
+            decoration: AppTheme.inputDecoration(hintText: 'National Hardware & Tools Depot')),
+        const SizedBox(height: 12),
+        _buildFieldLabel('Store / Warehouse Location'),
+        TextField(
+            controller: _wholesalerLocationController,
+            decoration: AppTheme.inputDecoration(
+                hintText: 'Sector I-9 Industrial Area, Islamabad',
+                suffixIcon: IconButton(
+                  icon: const Icon(Icons.my_location_rounded, color: AppTheme.blue),
+                  tooltip: 'Select on Google Maps',
+                  onPressed: () => _pickMapLocation(_wholesalerLocationController),
+                ))),
+        const SizedBox(height: 12),
         _buildFieldLabel('Email Address'),
         TextField(
             controller: _wholesalerEmailController,
@@ -856,7 +906,19 @@ class _RegisterScreenState extends State<RegisterScreen> {
             keyboardType: TextInputType.phone,
             decoration: AppTheme.inputDecoration(hintText: '+92 301 5554321')),
         const SizedBox(height: 12),
+        _buildFieldLabel('Shop Location Address'),
+        TextField(
+            controller: _shopkeeperAddressController,
+            decoration: AppTheme.inputDecoration(
+                hintText: 'Apex Tech Plaza, Sector F-10, Islamabad',
+                suffixIcon: IconButton(
+                  icon: const Icon(Icons.my_location_rounded, color: AppTheme.blue),
+                  tooltip: 'Select on Google Maps',
+                  onPressed: () => _pickMapLocation(_shopkeeperAddressController),
+                ))),
+        const SizedBox(height: 12),
         _buildFieldLabel('Owner CNIC Number'),
+
         TextField(
             controller: _shopkeeperCnicController,
             decoration: AppTheme.inputDecoration(hintText: '35201-9876543-3')),
@@ -952,7 +1014,19 @@ class _RegisterScreenState extends State<RegisterScreen> {
             keyboardType: TextInputType.phone,
             decoration: AppTheme.inputDecoration(hintText: '+92 333 7778899')),
         const SizedBox(height: 12),
+        _buildFieldLabel('Depot / Station Address'),
+        TextField(
+            controller: _transporterDepotController,
+            decoration: AppTheme.inputDecoration(
+                hintText: 'Cargo Terminal 4, I-9 Freight Hub, Islamabad',
+                suffixIcon: IconButton(
+                  icon: const Icon(Icons.my_location_rounded, color: AppTheme.blue),
+                  tooltip: 'Select on Google Maps',
+                  onPressed: () => _pickMapLocation(_transporterDepotController),
+                ))),
+        const SizedBox(height: 12),
         _buildFieldLabel('CNIC Number'),
+
         TextField(
             controller: _transporterCnicController,
             decoration: AppTheme.inputDecoration(hintText: '35203-4445556-7')),

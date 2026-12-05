@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import '../../theme/app_theme.dart';
 import '../../models/models.dart';
+import 'location_picker_screen.dart';
+import '../../models/location_result.dart';
+
 
 class EditProfileScreen extends StatefulWidget {
   final UserRole userRole;
@@ -96,6 +99,30 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       case UserRole.shopkeeper:
       default:
         return 'Shop Exact Location';
+    }
+  }
+
+  Future<void> _pickLocationFromMap() async {
+    final result = await Navigator.push<LocationResult>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => LocationPickerScreen(
+          initialAddress: _addressController.text,
+        ),
+      ),
+    );
+
+    if (result != null && mounted) {
+      setState(() {
+        _addressController.text = result.address;
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Selected location from Google Map: ${result.address}'),
+          backgroundColor: AppTheme.success,
+        ),
+      );
     }
   }
 
@@ -259,13 +286,28 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               ),
               const SizedBox(height: 14),
 
-              _buildFieldLabel(_getLocationLabel()),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  _buildFieldLabel(_getLocationLabel()),
+                  TextButton.icon(
+                    onPressed: _pickLocationFromMap,
+                    icon: const Icon(Icons.map_rounded, size: 16, color: AppTheme.blue),
+                    label: const Text('Pick on Map 🗺️', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.blue)),
+                  ),
+                ],
+              ),
               TextField(
                 controller: _addressController,
                 decoration: AppTheme.inputDecoration(
                   hintText: 'Enter location address',
                   prefixIcon: const Icon(Icons.location_on_outlined,
                       color: AppTheme.textMuted),
+                  suffixIcon: IconButton(
+                    icon: const Icon(Icons.my_location_rounded, color: AppTheme.blue),
+                    tooltip: 'Select on Google Maps',
+                    onPressed: _pickLocationFromMap,
+                  ),
                 ),
               ),
               const SizedBox(height: 14),
