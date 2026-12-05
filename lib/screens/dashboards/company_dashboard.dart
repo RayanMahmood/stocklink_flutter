@@ -304,18 +304,23 @@ class _CompanyDashboardState extends State<CompanyDashboard> {
                           Icons.inventory_2_outlined,
                           'No published products yet. Publish your first product!',
                         )
-                      else
-                        GridView.builder(
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          itemCount: products.length,
-                          gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 2,
-                            crossAxisSpacing: 12,
-                            mainAxisSpacing: 12,
-                            childAspectRatio: 0.68,
-                          ),
+                      else Builder(
+                        builder: (context) {
+                          final screenWidth = MediaQuery.of(context).size.width;
+                          final crossAxisCount = screenWidth > 900 ? 4 : (screenWidth > 600 ? 3 : 2);
+                          final childAspectRatio = screenWidth < 360 ? 0.54 : (screenWidth < 420 ? 0.58 : 0.65);
+
+                          return GridView.builder(
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            itemCount: products.length,
+                            gridDelegate:
+                            SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: crossAxisCount,
+                              crossAxisSpacing: 12,
+                              mainAxisSpacing: 12,
+                              childAspectRatio: childAspectRatio,
+                            ),
                           itemBuilder: (context, index) {
                             final product = products[index];
 
@@ -372,7 +377,9 @@ class _CompanyDashboardState extends State<CompanyDashboard> {
                               ],
                             );
                           },
-                        ),
+                        );
+                      },
+                    ),
 
                     const SizedBox(height: 15),
                   ],

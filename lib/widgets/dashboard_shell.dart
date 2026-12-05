@@ -487,54 +487,61 @@ class DashboardShell extends StatelessWidget {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         // Menu Drawer Button & Role Tag Badge
-                        Row(
-                          children: [
-                            Builder(
-                              builder: (context) {
-                                return InkWell(
-                                  onTap: () =>
-                                      Scaffold.of(context).openDrawer(),
-                                  child: Container(
-                                    padding: const EdgeInsets.all(8),
-                                    decoration: BoxDecoration(
-                                      color: const Color(0x40FFFFFF),
-                                      borderRadius: BorderRadius.circular(10),
+                        Expanded(
+                          child: Row(
+                            children: [
+                              Builder(
+                                builder: (context) {
+                                  return InkWell(
+                                    onTap: () =>
+                                        Scaffold.of(context).openDrawer(),
+                                    child: Container(
+                                      padding: const EdgeInsets.all(8),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0x40FFFFFF),
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      child: const Icon(Icons.menu_rounded,
+                                          color: Colors.white, size: 20),
                                     ),
-                                    child: const Icon(Icons.menu_rounded,
-                                        color: Colors.white, size: 20),
-                                  ),
-                                );
-                              },
-                            ),
-                            const SizedBox(width: 10),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 10, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: const Color(0x40FFFFFF),
-                                borderRadius: BorderRadius.circular(8),
+                                  );
+                                },
                               ),
-                              child: Text(
-                                role.shortTag,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: 0.8,
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 8, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: const Color(0x40FFFFFF),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text(
+                                  role.shortTag,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 0.8,
+                                  ),
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              '👤 $userName',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  '👤 $userName',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
+                        const SizedBox(width: 8),
 
                         // Top Right Logout Button with Confirmation Dialog
                         InkWell(

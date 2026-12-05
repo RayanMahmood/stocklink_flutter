@@ -334,6 +334,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
   Widget build(BuildContext context) {
     final screenWidth = MediaQuery.of(context).size.width;
     final crossAxisCount = screenWidth > 900 ? 4 : (screenWidth > 600 ? 3 : 2);
+    final childAspectRatio = screenWidth < 360 ? 0.62 : (screenWidth < 420 ? 0.66 : 0.72);
 
     return Scaffold(
       appBar: AppBar(
@@ -621,7 +622,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                               crossAxisCount: crossAxisCount,
                               crossAxisSpacing: 14,
                               mainAxisSpacing: 14,
-                              childAspectRatio: 0.72,
+                              childAspectRatio: childAspectRatio,
                             ),
                             itemBuilder: (context, index) {
                               final product = filteredProducts[index];

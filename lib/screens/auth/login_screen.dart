@@ -305,7 +305,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         // REGISTER LINK
                         _buildRegisterLink(),
 
-                        const SizedBox(height: 125),
+                        const SizedBox(height: 24),
                       ],
                     ),
                   ),

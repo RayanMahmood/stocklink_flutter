@@ -217,25 +217,29 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                                       color: Colors.white, size: 20),
                                 ),
                                 const SizedBox(width: 12),
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      targetProduct.supplierName,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: 13.5,
-                                        color: AppTheme.navy,
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        targetProduct.supplierName,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 13.5,
+                                          color: AppTheme.navy,
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
                                       ),
-                                    ),
-                                    const Text(
-                                      'Verified StockLink Supplier',
-                                      style: TextStyle(
-                                        fontSize: 11.5,
-                                        color: AppTheme.textMuted,
+                                      const Text(
+                                        'Verified StockLink Supplier',
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          color: AppTheme.textMuted,
+                                        ),
                                       ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
                               ],
                             ),

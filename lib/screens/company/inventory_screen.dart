@@ -203,6 +203,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
 
     final screenWidth = MediaQuery.of(context).size.width;
     final crossAxisCount = screenWidth > 900 ? 4 : (screenWidth > 600 ? 3 : 2);
+    final childAspectRatio = screenWidth < 360 ? 0.60 : (screenWidth < 420 ? 0.65 : 0.70);
 
     return Scaffold(
       appBar: AppBar(
@@ -325,7 +326,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                         crossAxisCount: crossAxisCount,
                         crossAxisSpacing: 14,
                         mainAxisSpacing: 14,
-                        childAspectRatio: 0.70,
+                        childAspectRatio: childAspectRatio,
                       ),
                       itemBuilder: (context, index) {
                         final item = filteredInventory[index];

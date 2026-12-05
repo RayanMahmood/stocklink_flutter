@@ -187,27 +187,32 @@ class ShopkeeperDashboard extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Ready to checkout?',
-                      style: TextStyle(
-                          fontWeight: FontWeight.w800,
-                          color: AppTheme.navy,
-                          fontSize: 14),
-                    ),
-                    Text(
-                      cart.isEmpty
-                          ? 'Your shopping cart is empty'
-                          : '${cart.count} item(s) in cart (Rs ${cart.subtotal.toStringAsFixed(0)})',
-                      style: const TextStyle(fontSize: 12, color: AppTheme.textMuted),
-                    ),
-                  ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Ready to checkout?',
+                        style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            color: AppTheme.navy,
+                            fontSize: 14),
+                      ),
+                      Text(
+                        cart.isEmpty
+                            ? 'Your shopping cart is empty'
+                            : '${cart.count} item(s) in cart (Rs ${cart.subtotal.toStringAsFixed(0)})',
+                        style: const TextStyle(fontSize: 12, color: AppTheme.textMuted),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
                 ),
+                const SizedBox(width: 8),
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(
-                    minimumSize: const Size(110, 40),
+                    minimumSize: const Size(100, 40),
                   ),
                   onPressed: () => onNavigate?.call('/cart'),
                   child: const Text('View Cart'),

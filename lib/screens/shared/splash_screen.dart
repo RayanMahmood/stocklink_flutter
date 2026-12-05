@@ -251,9 +251,7 @@ class _SplashScreenState extends State<SplashScreen>
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                SizedBox(
-                                  height: screenHeight * 0.12,
-                                ),
+                                const SizedBox(height: 12),
 
                                 // STOCKLINK LOGO
                                 _buildLogo(),

@@ -1361,11 +1361,14 @@ class _AdminDashboardState extends State<AdminDashboard>
                     );
                   }
 
+                  final screenWidth = MediaQuery.of(context).size.width;
+                  final aspect = screenWidth < 360 ? 1.35 : (screenWidth < 400 ? 1.5 : 1.65);
+
                   return GridView.count(
                     crossAxisCount: 2,
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
-                    childAspectRatio: 2.15,
+                    childAspectRatio: aspect,
                     crossAxisSpacing: 9,
                     mainAxisSpacing: 9,
                     children: cards,
