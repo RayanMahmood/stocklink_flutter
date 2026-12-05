@@ -175,45 +175,56 @@ class _AdminDashboardState extends State<AdminDashboard>
     String? subtitle,
   }) {
     return _pageCard(
-      padding: const EdgeInsets.all(15),
+      padding: const EdgeInsets.all(12),
       child: Row(
         children: [
           Container(
-            height: 44,
-            width: 44,
+            height: 38,
+            width: 38,
             decoration: BoxDecoration(
               color: color.withValues(alpha: .10),
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(12),
             ),
-            child: Icon(icon, color: color, size: 22),
+            child: Icon(icon, color: color, size: 19),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 9),
           Expanded(
             child: Column(
+              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  softWrap: true,
                   style: const TextStyle(
-                    fontSize: 11,
+                    fontSize: 10,
                     color: AppTheme.textMuted,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  value,
-                  style: const TextStyle(
-                    fontSize: 21,
-                    color: _navy,
-                    fontWeight: FontWeight.w900,
+                const SizedBox(height: 3),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    value,
+                    maxLines: 1,
+                    style: const TextStyle(
+                      fontSize: 20,
+                      color: _navy,
+                      fontWeight: FontWeight.w900,
+                    ),
                   ),
                 ),
                 if (subtitle != null)
                   Text(
                     subtitle,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontSize: 10,
+                      fontSize: 9,
                       color: AppTheme.textMuted,
                     ),
                   ),
@@ -222,6 +233,34 @@ class _AdminDashboardState extends State<AdminDashboard>
           ),
         ],
       ),
+    );
+  }
+
+  Widget _responsiveStatCards(List<Widget> cards) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth >= 760) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < cards.length; i++) ...[
+                if (i > 0) const SizedBox(width: 9),
+                Expanded(child: cards[i]),
+              ],
+            ],
+          );
+        }
+
+        return GridView.count(
+          crossAxisCount: cards.length == 4 ? 2 : 2,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          crossAxisSpacing: 9,
+          mainAxisSpacing: 9,
+          childAspectRatio: constraints.maxWidth < 340 ? 1.75 : 1.95,
+          children: cards,
+        );
+      },
     );
   }
 
@@ -253,13 +292,19 @@ class _AdminDashboardState extends State<AdminDashboard>
         color: background,
         borderRadius: BorderRadius.circular(30),
       ),
-      child: Text(
-        status.replaceAll('_', ' ').toUpperCase(),
-        style: TextStyle(
-          color: color,
-          fontSize: 9.5,
-          fontWeight: FontWeight.w900,
-          letterSpacing: .3,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 118),
+        child: Text(
+          status.replaceAll('_', ' ').toUpperCase(),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          softWrap: false,
+          style: TextStyle(
+            color: color,
+            fontSize: 9.5,
+            fontWeight: FontWeight.w900,
+            letterSpacing: .3,
+          ),
         ),
       ),
     );
@@ -276,7 +321,10 @@ class _AdminDashboardState extends State<AdminDashboard>
       icon: Icon(icon ?? Icons.arrow_forward_rounded, size: 15),
       label: Text(
         label,
-        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        textAlign: TextAlign.center,
+        style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800),
       ),
       style: ElevatedButton.styleFrom(
         backgroundColor: color,
@@ -300,7 +348,10 @@ class _AdminDashboardState extends State<AdminDashboard>
       icon: Icon(icon ?? Icons.visibility_outlined, size: 15),
       label: Text(
         label,
-        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        textAlign: TextAlign.center,
+        style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800),
       ),
       style: OutlinedButton.styleFrom(
         foregroundColor: _blue,
@@ -741,8 +792,8 @@ class _AdminDashboardState extends State<AdminDashboard>
           style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15),
         ),
         content: SizedBox(
-          width: 440,
-          height: 400,
+          width: MediaQuery.of(ctx).size.width * 0.78,
+          height: MediaQuery.of(ctx).size.height * 0.52,
           child: url.isEmpty
               ? const Center(child: Text('No document image uploaded.'))
               : CachedNetworkImage(
@@ -788,7 +839,7 @@ class _AdminDashboardState extends State<AdminDashboard>
             style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17),
           ),
           content: SizedBox(
-            width: 440,
+            width: MediaQuery.of(ctx).size.width * 0.82,
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -971,7 +1022,8 @@ class _AdminDashboardState extends State<AdminDashboard>
           ],
         ),
         content: SizedBox(
-          width: 550,
+          width: MediaQuery.of(dialogContext).size.width * 0.82,
+          height: MediaQuery.of(dialogContext).size.height * 0.58,
           child: SingleChildScrollView(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1218,19 +1270,22 @@ class _AdminDashboardState extends State<AdminDashboard>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: 140,
+            width: 112,
             child: Text(
               label,
+              softWrap: true,
               style: const TextStyle(
-                fontSize: 11.5,
+                fontSize: 11,
                 fontWeight: FontWeight.w600,
                 color: AppTheme.textMuted,
               ),
             ),
           ),
+          const SizedBox(width: 8),
           Expanded(
             child: Text(
               value.isEmpty ? 'Not provided' : value,
+              softWrap: true,
               style: const TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w800,
@@ -1471,22 +1526,22 @@ class _AdminDashboardState extends State<AdminDashboard>
                 ],
               ),
               const SizedBox(height: 9),
-          Expanded(
-            child: filtered.isEmpty
-                ? _emptyState(
-              'No user accounts match your search or filters.',
-              Icons.person_search_rounded,
-            )
-                : ListView.builder(
-              primary: true,
-              itemCount: filtered.length,
-              padding: const EdgeInsets.only(bottom: 20),
-              itemBuilder: (context, index) {
-                final user = filtered[index];
-                return _userCard(user);
-              },
-            ),
-          ),
+              Expanded(
+                child: filtered.isEmpty
+                    ? _emptyState(
+                  'No user accounts match your search or filters.',
+                  Icons.person_search_rounded,
+                )
+                    : ListView.builder(
+                  primary: true,
+                  itemCount: filtered.length,
+                  padding: const EdgeInsets.only(bottom: 20),
+                  itemBuilder: (context, index) {
+                    final user = filtered[index];
+                    return _userCard(user);
+                  },
+                ),
+              ),
             ],
           ),
         );
@@ -1574,6 +1629,9 @@ class _AdminDashboardState extends State<AdminDashboard>
                         user.businessName.isNotEmpty
                             ? user.businessName
                             : user.displayName,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        softWrap: true,
                         style: const TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w900,
@@ -1583,6 +1641,9 @@ class _AdminDashboardState extends State<AdminDashboard>
                       const SizedBox(height: 4),
                       Text(
                         '${user.role.toUpperCase()} • ${user.email}',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        softWrap: true,
                         style: const TextStyle(
                           fontSize: 10.5,
                           color: AppTheme.textMuted,
@@ -1695,16 +1756,20 @@ class _AdminDashboardState extends State<AdminDashboard>
 
   Widget _smallInfo(IconData icon, String value) {
     return Row(
-      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Icon(icon, size: 14, color: AppTheme.textMuted),
-        const SizedBox(width: 5),
-        Text(
-          value.isEmpty ? 'Not provided' : value,
-          style: const TextStyle(
-            fontSize: 10.5,
-            color: _navy,
-            fontWeight: FontWeight.w600,
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            value.isEmpty ? 'Not provided' : value,
+            softWrap: true,
+            overflow: TextOverflow.visible,
+            style: const TextStyle(
+              fontSize: 10.5,
+              color: _navy,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
       ],
@@ -1738,36 +1803,26 @@ class _AdminDashboardState extends State<AdminDashboard>
                 'Review return requests and resolve supplier disputes in real-time.',
                 icon: Icons.assignment_return_rounded,
               ),
-              Row(
-                children: [
-                  Expanded(
-                    child: _statCard(
-                      title: 'Total Requests',
-                      value: '$total',
-                      icon: Icons.receipt_long_rounded,
-                      color: _blue,
-                    ),
-                  ),
-                  const SizedBox(width: 9),
-                  Expanded(
-                    child: _statCard(
-                      title: 'Pending',
-                      value: '$pending',
-                      icon: Icons.pending_actions_rounded,
-                      color: Colors.orange,
-                    ),
-                  ),
-                  const SizedBox(width: 9),
-                  Expanded(
-                    child: _statCard(
-                      title: 'Approved',
-                      value: '$approved',
-                      icon: Icons.check_circle_rounded,
-                      color: AppTheme.success,
-                    ),
-                  ),
-                ],
-              ),
+              _responsiveStatCards([
+                _statCard(
+                  title: 'Total Requests',
+                  value: '$total',
+                  icon: Icons.receipt_long_rounded,
+                  color: _blue,
+                ),
+                _statCard(
+                  title: 'Pending',
+                  value: '$pending',
+                  icon: Icons.pending_actions_rounded,
+                  color: Colors.orange,
+                ),
+                _statCard(
+                  title: 'Approved',
+                  value: '$approved',
+                  icon: Icons.check_circle_rounded,
+                  color: AppTheme.success,
+                ),
+              ]),
               const SizedBox(height: 14),
               const Text(
                 'Return Requests & Fraud Claims',
@@ -1781,17 +1836,17 @@ class _AdminDashboardState extends State<AdminDashboard>
               Expanded(
                 child: docs.isEmpty
                     ? _emptyState(
-                        'No return requests or disputes reported yet.',
-                        Icons.assignment_turned_in_outlined,
-                      )
+                  'No return requests or disputes reported yet.',
+                  Icons.assignment_turned_in_outlined,
+                )
                     : ListView.builder(
-                        itemCount: docs.length,
-                        itemBuilder: (context, index) {
-                          final doc = docs[index];
-                          final data = doc.data() as Map<String, dynamic>;
-                          return _returnDocCard(doc.id, data);
-                        },
-                      ),
+                  itemCount: docs.length,
+                  itemBuilder: (context, index) {
+                    final doc = docs[index];
+                    final data = doc.data() as Map<String, dynamic>;
+                    return _returnDocCard(doc.id, data);
+                  },
+                ),
               ),
             ],
           ),
@@ -1906,6 +1961,7 @@ class _AdminDashboardState extends State<AdminDashboard>
               ),
               child: Text(
                 'Reason: $reason',
+                softWrap: true,
                 style: const TextStyle(
                   fontSize: 11,
                   color: Color(0xFFB91C1C),
@@ -2050,36 +2106,26 @@ class _AdminDashboardState extends State<AdminDashboard>
                 'Monitor live account demerit points and manage business suspensions.',
                 icon: Icons.gavel_rounded,
               ),
-              Row(
-                children: [
-                  Expanded(
-                    child: _statCard(
-                      title: 'Total Users',
-                      value: '${users.length}',
-                      icon: Icons.store_rounded,
-                      color: _blue,
-                    ),
-                  ),
-                  const SizedBox(width: 9),
-                  Expanded(
-                    child: _statCard(
-                      title: 'Ban Warning (≥5)',
-                      value: '$eligible',
-                      icon: Icons.warning_rounded,
-                      color: AppTheme.warning,
-                    ),
-                  ),
-                  const SizedBox(width: 9),
-                  Expanded(
-                    child: _statCard(
-                      title: 'Banned Accounts',
-                      value: '$banned',
-                      icon: Icons.block_rounded,
-                      color: AppTheme.error,
-                    ),
-                  ),
-                ],
-              ),
+              _responsiveStatCards([
+                _statCard(
+                  title: 'Total Users',
+                  value: '${users.length}',
+                  icon: Icons.store_rounded,
+                  color: _blue,
+                ),
+                _statCard(
+                  title: 'Ban Warning (≥5)',
+                  value: '$eligible',
+                  icon: Icons.warning_rounded,
+                  color: AppTheme.warning,
+                ),
+                _statCard(
+                  title: 'Banned Accounts',
+                  value: '$banned',
+                  icon: Icons.block_rounded,
+                  color: AppTheme.error,
+                ),
+              ]),
               const SizedBox(height: 14),
               const Text(
                 'Registered Accounts & Demerits',
@@ -2093,15 +2139,15 @@ class _AdminDashboardState extends State<AdminDashboard>
               Expanded(
                 child: users.isEmpty
                     ? _emptyState(
-                        'No user accounts found.',
-                        Icons.store_outlined,
-                      )
+                  'No user accounts found.',
+                  Icons.store_outlined,
+                )
                     : ListView.builder(
-                        itemCount: users.length,
-                        itemBuilder: (context, index) {
-                          return _userDemeritCard(users[index]);
-                        },
-                      ),
+                  itemCount: users.length,
+                  itemBuilder: (context, index) {
+                    return _userDemeritCard(users[index]);
+                  },
+                ),
               ),
             ],
           ),
@@ -2167,8 +2213,8 @@ class _AdminDashboardState extends State<AdminDashboard>
                   isBanned
                       ? 'BANNED'
                       : isWarning
-                          ? 'WARNING'
-                          : 'ACTIVE',
+                      ? 'WARNING'
+                      : 'ACTIVE',
                 ),
               ],
             ),
@@ -2286,6 +2332,8 @@ class _AdminDashboardState extends State<AdminDashboard>
           const SizedBox(height: 8),
           Text(
             title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: 8.5,
               color: color,
@@ -2293,16 +2341,23 @@ class _AdminDashboardState extends State<AdminDashboard>
             ),
           ),
           const SizedBox(height: 3),
-          Text(
-            value,
-            style: const TextStyle(
-              fontSize: 21,
-              fontWeight: FontWeight.w900,
-              color: _navy,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              maxLines: 1,
+              style: const TextStyle(
+                fontSize: 21,
+                fontWeight: FontWeight.w900,
+                color: _navy,
+              ),
             ),
           ),
           Text(
             limit,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: const TextStyle(
               fontSize: 9,
               color: AppTheme.textMuted,
@@ -2318,7 +2373,7 @@ class _AdminDashboardState extends State<AdminDashboard>
   // ---------------------------------------------------------------------------
 
   Widget _buildFleetTrackingTab() {
-    return Padding(
+    return SingleChildScrollView(
       padding: const EdgeInsets.all(15),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2374,6 +2429,7 @@ class _AdminDashboardState extends State<AdminDashboard>
                               style: TextStyle(
                                 color: Colors.white,
                                 fontSize: 19,
+                                height: 1.15,
                                 fontWeight: FontWeight.w900,
                               ),
                             ),
@@ -2383,6 +2439,7 @@ class _AdminDashboardState extends State<AdminDashboard>
                               style: TextStyle(
                                 color: Colors.white70,
                                 fontSize: 11,
+                                height: 1.35,
                               ),
                             ),
                           ],
@@ -2751,6 +2808,7 @@ class _AdminDashboardState extends State<AdminDashboard>
                   const SizedBox(height: 6),
                   Text(
                     log['details'] as String,
+                    softWrap: true,
                     style: const TextStyle(
                       fontWeight: FontWeight.w700,
                       fontSize: 12,
