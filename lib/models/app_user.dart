@@ -11,6 +11,7 @@ class AppUser {
     this.address = '',
     this.latitude = 0.0,
     this.longitude = 0.0,
+    this.demeritPoints = 0,
     this.rejectionReason = '',
     this.approvedBy = '',
     this.rejectedBy = '',
@@ -39,6 +40,7 @@ class AppUser {
   final String address;
   final double latitude;
   final double longitude;
+  final int demeritPoints;
   final String rejectionReason;
   final String approvedBy;
   final String rejectedBy;
@@ -73,6 +75,7 @@ class AppUser {
         address: map['address'] as String? ?? '',
         latitude: (map['latitude'] as num? ?? 0.0).toDouble(),
         longitude: (map['longitude'] as num? ?? 0.0).toDouble(),
+        demeritPoints: (map['demeritPoints'] as num? ?? 0).toInt(),
         rejectionReason: map['rejectionReason'] as String? ?? '',
         approvedBy: map['approvedBy'] as String? ?? '',
         rejectedBy: map['rejectedBy'] as String? ?? '',
@@ -101,6 +104,7 @@ class AppUser {
         'address': address,
         'latitude': latitude,
         'longitude': longitude,
+        'demeritPoints': demeritPoints,
         'rejectionReason': rejectionReason,
         'approvedBy': approvedBy,
         'rejectedBy': rejectedBy,

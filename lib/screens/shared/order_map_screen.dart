@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../theme/app_theme.dart';
 import '../../models/models.dart';
 import 'location_picker_screen.dart';
@@ -247,10 +249,31 @@ class _OrderMapScreenState extends State<OrderMapScreen> {
                     backgroundColor: AppTheme.error,
                     minimumSize: const Size(130, 40),
                   ),
-                  onPressed: () {
+                  onPressed: () async {
                     setState(() {
                       _disputeSubmitted = true;
                     });
+
+                    try {
+                      final authUser = FirebaseAuth.instance.currentUser;
+                      if (authUser != null) {
+                        await FirebaseFirestore.instance.collection('disputes').add({
+                          'requestId': 'RET-${DateTime.now().millisecondsSinceEpoch.toString().substring(5)}',
+                          'orderId': widget.order?.id ?? 'ORD-89A12',
+                          'productName': 'Electronics / Hardware Cargo',
+                          'requesterRole': widget.viewerRole.shortTag,
+                          'requesterName': authUser.displayName ?? 'User',
+                          'targetSupplier': 'National Hardware Ltd',
+                          'reason': '$selectedReason: ${reasonController.text.trim()}',
+                          'amount': 45000.0,
+                          'status': 'PENDING_INVESTIGATION',
+                          'createdAt': FieldValue.serverTimestamp(),
+                        });
+                      }
+                    } catch (e) {
+                      debugPrint('Error saving dispute: $e');
+                    }
+
                     Navigator.pop(context);
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(

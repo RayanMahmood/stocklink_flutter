@@ -32,12 +32,6 @@ class _AdminDashboardState extends State<AdminDashboard>
   String _cityFilter = 'All';
   String _statusFilter = 'All';
 
-  final List<OrderReturnRequest> _returnRequests =
-  List.from(MockData.sampleReturnRequests);
-
-  final List<BusinessEntity> _entities =
-  List.from(MockData.sampleEntities);
-
   final List<Map<String, dynamic>> _auditLogs = [
     {
       'timestamp': DateTime.now().subtract(const Duration(minutes: 10)),
@@ -1722,84 +1716,102 @@ class _AdminDashboardState extends State<AdminDashboard>
   // ---------------------------------------------------------------------------
 
   Widget _buildReturnsTab() {
-    final pending = _returnRequests
-        .where((r) => r.status == 'PENDING_INVESTIGATION')
-        .length;
-    final approved =
-        _returnRequests.where((r) => r.status == 'RETURN_APPROVED').length;
+    return StreamBuilder<QuerySnapshot>(
+      stream: FirebaseFirestore.instance.collection('disputes').orderBy('createdAt', descending: true).snapshots(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator());
+        }
 
-    return Padding(
-      padding: const EdgeInsets.all(15),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _sectionHeading(
-            'Returns & Fraud Investigation',
-            'Review return requests and resolve supplier disputes.',
-            icon: Icons.assignment_return_rounded,
-          ),
-          Row(
+        final docs = snapshot.data?.docs ?? [];
+        final total = docs.length;
+        final pending = docs.where((d) => (d.data() as Map)['status'] == 'PENDING_INVESTIGATION').length;
+        final approved = docs.where((d) => (d.data() as Map)['status'] == 'RETURN_APPROVED').length;
+
+        return Padding(
+          padding: const EdgeInsets.all(15),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: _statCard(
-                  title: 'Total Requests',
-                  value: '${_returnRequests.length}',
-                  icon: Icons.receipt_long_rounded,
-                  color: _blue,
+              _sectionHeading(
+                'Returns & Fraud Investigation',
+                'Review return requests and resolve supplier disputes in real-time.',
+                icon: Icons.assignment_return_rounded,
+              ),
+              Row(
+                children: [
+                  Expanded(
+                    child: _statCard(
+                      title: 'Total Requests',
+                      value: '$total',
+                      icon: Icons.receipt_long_rounded,
+                      color: _blue,
+                    ),
+                  ),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: _statCard(
+                      title: 'Pending',
+                      value: '$pending',
+                      icon: Icons.pending_actions_rounded,
+                      color: Colors.orange,
+                    ),
+                  ),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: _statCard(
+                      title: 'Approved',
+                      value: '$approved',
+                      icon: Icons.check_circle_rounded,
+                      color: AppTheme.success,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                'Return Requests & Fraud Claims',
+                style: TextStyle(
+                  color: _navy,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w900,
                 ),
               ),
-              const SizedBox(width: 9),
+              const SizedBox(height: 9),
               Expanded(
-                child: _statCard(
-                  title: 'Pending',
-                  value: '$pending',
-                  icon: Icons.pending_actions_rounded,
-                  color: Colors.orange,
-                ),
-              ),
-              const SizedBox(width: 9),
-              Expanded(
-                child: _statCard(
-                  title: 'Approved',
-                  value: '$approved',
-                  icon: Icons.check_circle_rounded,
-                  color: AppTheme.success,
-                ),
+                child: docs.isEmpty
+                    ? _emptyState(
+                        'No return requests or disputes reported yet.',
+                        Icons.assignment_turned_in_outlined,
+                      )
+                    : ListView.builder(
+                        itemCount: docs.length,
+                        itemBuilder: (context, index) {
+                          final doc = docs[index];
+                          final data = doc.data() as Map<String, dynamic>;
+                          return _returnDocCard(doc.id, data);
+                        },
+                      ),
               ),
             ],
           ),
-          const SizedBox(height: 14),
-          const Text(
-            'Return Requests',
-            style: TextStyle(
-              color: _navy,
-              fontSize: 14,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          const SizedBox(height: 9),
-          Expanded(
-            child: _returnRequests.isEmpty
-                ? _emptyState(
-              'No return requests available.',
-              Icons.assignment_turned_in_outlined,
-            )
-                : ListView.builder(
-              itemCount: _returnRequests.length,
-              itemBuilder: (context, index) {
-                final req = _returnRequests[index];
-                return _returnCard(req, index);
-              },
-            ),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 
-  Widget _returnCard(OrderReturnRequest req, int index) {
-    final isPending = req.status == 'PENDING_INVESTIGATION';
-    final isApproved = req.status == 'RETURN_APPROVED';
+  Widget _returnDocCard(String docId, Map<String, dynamic> data) {
+    final requestId = data['requestId'] as String? ?? 'RET-0000';
+    final orderId = data['orderId'] as String? ?? 'ORD-000';
+    final productName = data['productName'] as String? ?? 'Hardware Product';
+    final requesterName = data['requesterName'] as String? ?? 'User';
+    final requesterRole = data['requesterRole'] as String? ?? 'Shopkeeper';
+    final targetSupplier = data['targetSupplier'] as String? ?? 'Supplier';
+    final amount = (data['amount'] as num? ?? 45000.0).toDouble();
+    final reason = data['reason'] as String? ?? 'Defective item';
+    final status = data['status'] as String? ?? 'PENDING_INVESTIGATION';
+    final isPending = status == 'PENDING_INVESTIGATION';
+    final isApproved = status == 'RETURN_APPROVED';
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -1824,7 +1836,7 @@ class _AdminDashboardState extends State<AdminDashboard>
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    req.requestId,
+                    requestId,
                     style: const TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w900,
@@ -1832,22 +1844,22 @@ class _AdminDashboardState extends State<AdminDashboard>
                     ),
                   ),
                 ),
-                _statusBadge(req.status),
+                _statusBadge(status),
               ],
             ),
             const Divider(height: 23),
-            _smallInfo(Icons.shopping_bag_outlined, req.productName),
+            _smallInfo(Icons.shopping_bag_outlined, productName),
             const SizedBox(height: 7),
-            _smallInfo(Icons.receipt_outlined, 'Order ID: ${req.orderId}'),
+            _smallInfo(Icons.receipt_outlined, 'Order ID: $orderId'),
             const SizedBox(height: 7),
             _smallInfo(
               Icons.person_outline_rounded,
-              '${req.requesterName} (${req.requesterRole})',
+              '$requesterName ($requesterRole)',
             ),
             const SizedBox(height: 7),
             _smallInfo(
               Icons.store_outlined,
-              'Supplier: ${req.targetSupplier}',
+              'Supplier: $targetSupplier',
             ),
             const SizedBox(height: 12),
             Container(
@@ -1870,7 +1882,7 @@ class _AdminDashboardState extends State<AdminDashboard>
                   ),
                   const SizedBox(height: 3),
                   Text(
-                    'Rs ${req.amount.toStringAsFixed(0)}',
+                    'Rs ${amount.toStringAsFixed(0)}',
                     style: const TextStyle(
                       color: _blue,
                       fontSize: 19,
@@ -1890,7 +1902,7 @@ class _AdminDashboardState extends State<AdminDashboard>
                 border: Border.all(color: const Color(0xFFFECACA)),
               ),
               child: Text(
-                'Reason: ${req.reason}',
+                'Reason: $reason',
                 style: const TextStyle(
                   fontSize: 11,
                   color: Color(0xFFB91C1C),
@@ -1904,11 +1916,10 @@ class _AdminDashboardState extends State<AdminDashboard>
                 children: [
                   Expanded(
                     child: _primaryButton(
-                      label: 'Approve +1 Demerit',
+                      label: 'Approve & +1 Demerit',
                       icon: Icons.check_rounded,
                       color: AppTheme.success,
-                      onPressed: () =>
-                          _approveReturnAndAwardDemerit(index),
+                      onPressed: () => _approveDispute(docId, requestId, targetSupplier),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -1917,7 +1928,7 @@ class _AdminDashboardState extends State<AdminDashboard>
                       label: 'Reject Claim',
                       icon: Icons.close_rounded,
                       color: AppTheme.error,
-                      onPressed: () => _rejectReturnRequest(index),
+                      onPressed: () => _rejectDispute(docId, requestId),
                     ),
                   ),
                 ],
@@ -1925,7 +1936,7 @@ class _AdminDashboardState extends State<AdminDashboard>
             ] else if (isApproved) ...[
               const SizedBox(height: 9),
               const Text(
-                'Return approved and demerit processing completed.',
+                'Return approved & demerit penalty applied to account.',
                 style: TextStyle(
                   fontSize: 10.5,
                   color: AppTheme.success,
@@ -1939,79 +1950,70 @@ class _AdminDashboardState extends State<AdminDashboard>
     );
   }
 
-  Future<void> _approveReturnAndAwardDemerit(int index) async {
-    final req = _returnRequests[index];
-
-    setState(() {
-      req.status = 'RETURN_APPROVED';
-
-      final entityIndex = _entities.indexWhere(
-            (e) => e.name.toLowerCase() == req.targetSupplier.toLowerCase(),
-      );
-
-      if (entityIndex != -1) {
-        final ent = _entities[entityIndex];
-        ent.monthlyDemeritPoints += 1;
-
-        if (ent.monthlyDemeritPoints >= 5) {
-          ent.status = 'WARNING';
-        }
-      }
-    });
-
-    await _logAdminAction(
-      'RETURN_APPROVED',
-      'Approved Return ${req.requestId} (+1 Demerit to ${req.targetSupplier})',
-    );
-
+  Future<void> _approveDispute(String docId, String requestId, String targetSupplier) async {
     try {
+      await FirebaseFirestore.instance.collection('disputes').doc(docId).update({
+        'status': 'RETURN_APPROVED',
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
       final snap = await FirebaseFirestore.instance
           .collection('users')
-          .where('businessName', isEqualTo: req.targetSupplier)
+          .where('businessName', isEqualTo: targetSupplier)
           .get();
 
       for (final doc in snap.docs) {
-        await doc.reference.set(
-          {
-            'demeritPoints': FieldValue.increment(1),
-            'updatedAt': FieldValue.serverTimestamp(),
-          },
-          SetOptions(merge: true),
+        await doc.reference.update({
+          'demeritPoints': FieldValue.increment(1),
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      }
+
+      await _logAdminAction(
+        'RETURN_APPROVED',
+        'Approved Return $requestId (+1 Demerit Point to $targetSupplier)',
+      );
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Approved Return $requestId! Awarded +1 Demerit Point.'),
+            backgroundColor: AppTheme.success,
+          ),
         );
       }
     } catch (e) {
-      debugPrint('Demerit increment notice: $e');
-    }
-
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Approved Return ${req.requestId}! Awarded +1 Demerit Point to ${req.targetSupplier}.',
-          ),
-          backgroundColor: AppTheme.success,
-        ),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error approving dispute: $e'), backgroundColor: AppTheme.error),
+        );
+      }
     }
   }
 
-  Future<void> _rejectReturnRequest(int index) async {
-    final req = _returnRequests[index];
+  Future<void> _rejectDispute(String docId, String requestId) async {
+    try {
+      await FirebaseFirestore.instance.collection('disputes').doc(docId).update({
+        'status': 'REJECTED',
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
 
-    setState(() => req.status = 'REJECTED');
-
-    await _logAdminAction(
-      'RETURN_REJECTED',
-      'Rejected return claim ${req.requestId}',
-    );
-
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Rejected return dispute ${req.requestId}.'),
-          backgroundColor: AppTheme.error,
-        ),
+      await _logAdminAction(
+        'RETURN_REJECTED',
+        'Rejected return claim $requestId',
       );
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Rejected return dispute $requestId.'), backgroundColor: AppTheme.error),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error rejecting dispute: $e'), backgroundColor: AppTheme.error),
+        );
+      }
     }
   }
 
@@ -2020,79 +2022,94 @@ class _AdminDashboardState extends State<AdminDashboard>
   // ---------------------------------------------------------------------------
 
   Widget _buildDemeritsTab() {
-    final banned = _entities.where((e) => e.status == 'BANNED').length;
-    final eligible = _entities.where((e) => e.isBanEligible).length;
+    return StreamBuilder<QuerySnapshot>(
+      stream: FirebaseFirestore.instance.collection('users').snapshots(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator());
+        }
 
-    return Padding(
-      padding: const EdgeInsets.all(15),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _sectionHeading(
-            'Demerit Points & Business Bans',
-            'Monitor supplier performance and enforce platform policies.',
-            icon: Icons.gavel_rounded,
-          ),
-          Row(
+        final users = (snapshot.data?.docs ?? [])
+            .map((doc) => AppUser.fromMap(doc.id, doc.data() as Map<String, dynamic>))
+            .where((u) => u.role != 'admin')
+            .toList();
+
+        final banned = users.where((u) => u.approvalStatus == 'banned').length;
+        final eligible = users.where((u) => u.demeritPoints >= 5).length;
+
+        return Padding(
+          padding: const EdgeInsets.all(15),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: _statCard(
-                  title: 'Businesses',
-                  value: '${_entities.length}',
-                  icon: Icons.store_rounded,
-                  color: _blue,
+              _sectionHeading(
+                'Demerit Points & Business Accounts',
+                'Monitor live account demerit points and manage business suspensions.',
+                icon: Icons.gavel_rounded,
+              ),
+              Row(
+                children: [
+                  Expanded(
+                    child: _statCard(
+                      title: 'Total Users',
+                      value: '${users.length}',
+                      icon: Icons.store_rounded,
+                      color: _blue,
+                    ),
+                  ),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: _statCard(
+                      title: 'Ban Warning (≥5)',
+                      value: '$eligible',
+                      icon: Icons.warning_rounded,
+                      color: AppTheme.warning,
+                    ),
+                  ),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: _statCard(
+                      title: 'Banned Accounts',
+                      value: '$banned',
+                      icon: Icons.block_rounded,
+                      color: AppTheme.error,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                'Registered Accounts & Demerits',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w900,
+                  color: _navy,
                 ),
               ),
-              const SizedBox(width: 9),
+              const SizedBox(height: 9),
               Expanded(
-                child: _statCard(
-                  title: 'Ban Eligible',
-                  value: '$eligible',
-                  icon: Icons.warning_rounded,
-                  color: AppTheme.warning,
-                ),
-              ),
-              const SizedBox(width: 9),
-              Expanded(
-                child: _statCard(
-                  title: 'Banned',
-                  value: '$banned',
-                  icon: Icons.block_rounded,
-                  color: AppTheme.error,
-                ),
+                child: users.isEmpty
+                    ? _emptyState(
+                        'No user accounts found.',
+                        Icons.store_outlined,
+                      )
+                    : ListView.builder(
+                        itemCount: users.length,
+                        itemBuilder: (context, index) {
+                          return _userDemeritCard(users[index]);
+                        },
+                      ),
               ),
             ],
           ),
-          const SizedBox(height: 14),
-          const Text(
-            'Business Performance',
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w900,
-              color: _navy,
-            ),
-          ),
-          const SizedBox(height: 9),
-          Expanded(
-            child: _entities.isEmpty
-                ? _emptyState(
-              'No business entities found.',
-              Icons.store_outlined,
-            )
-                : ListView.builder(
-              itemCount: _entities.length,
-              itemBuilder: (context, index) {
-                return _entityCard(_entities[index], index);
-              },
-            ),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 
-  Widget _entityCard(BusinessEntity ent, int index) {
-    final isBanned = ent.status == 'BANNED';
+  Widget _userDemeritCard(AppUser user) {
+    final isBanned = user.approvalStatus == 'banned';
+    final isWarning = user.demeritPoints >= 5;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -2120,7 +2137,7 @@ class _AdminDashboardState extends State<AdminDashboard>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        ent.name,
+                        user.businessName.isNotEmpty ? user.businessName : user.displayName,
                         style: const TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w900,
@@ -2129,7 +2146,7 @@ class _AdminDashboardState extends State<AdminDashboard>
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        '${ent.role.displayName} • ${ent.email}',
+                        '${user.role.toUpperCase()} • ${user.email}',
                         style: const TextStyle(
                           fontSize: 10,
                           color: AppTheme.textMuted,
@@ -2141,9 +2158,9 @@ class _AdminDashboardState extends State<AdminDashboard>
                 _statusBadge(
                   isBanned
                       ? 'BANNED'
-                      : ent.isBanEligible
-                      ? 'WARNING'
-                      : 'ACTIVE',
+                      : isWarning
+                          ? 'WARNING'
+                          : 'ACTIVE',
                 ),
               ],
             ),
@@ -2153,48 +2170,91 @@ class _AdminDashboardState extends State<AdminDashboard>
                 Expanded(
                   child: _metricBox(
                     title: 'DEMERIT POINTS',
-                    value: '${ent.monthlyDemeritPoints}',
-                    limit: '5 = Ban',
+                    value: '${user.demeritPoints}',
+                    limit: '5 = Ban Threshold',
                     color: AppTheme.warning,
                     icon: Icons.warning_amber_rounded,
                   ),
                 ),
                 const SizedBox(width: 9),
                 Expanded(
-                  child: _metricBox(
-                    title: 'CONSECUTIVE REFUSALS',
-                    value: '${ent.consecutiveRefusals}',
-                    limit: '3 = Ban',
-                    color: AppTheme.error,
-                    icon: Icons.cancel_outlined,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      IconButton(
+                        icon: const Icon(Icons.remove_circle_outline, color: AppTheme.success),
+                        tooltip: 'Decrease Demerit',
+                        onPressed: () => _updateUserDemerits(user.uid, user.demeritPoints - 1),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.add_circle, color: AppTheme.error),
+                        tooltip: 'Increase Demerit (+1)',
+                        onPressed: () => _updateUserDemerits(user.uid, user.demeritPoints + 1),
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 12),
-            if (!isBanned)
-              SizedBox(
-                width: double.infinity,
-                child: _primaryButton(
-                  label: 'BAN BUSINESS ENTITY',
-                  icon: Icons.block_rounded,
-                  color: AppTheme.error,
-                  onPressed: () => _confirmBanBusiness(index),
-                ),
-              )
-            else
-              const Text(
-                'This business has been banned from StockLink.',
-                style: TextStyle(
-                  color: AppTheme.error,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
-                ),
+            SizedBox(
+              width: double.infinity,
+              child: _primaryButton(
+                label: isBanned ? 'UNBAN ACCOUNT' : 'BAN ACCOUNT',
+                icon: isBanned ? Icons.check_circle_rounded : Icons.block_rounded,
+                color: isBanned ? AppTheme.success : AppTheme.error,
+                onPressed: () => _toggleBanUser(user.uid, isBanned),
               ),
+            ),
           ],
         ),
       ),
     );
+  }
+
+  Future<void> _updateUserDemerits(String uid, int newPoints) async {
+    final clamped = newPoints < 0 ? 0 : newPoints;
+    try {
+      await FirebaseFirestore.instance.collection('users').doc(uid).update({
+        'demeritPoints': clamped,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Updated user demerit points successfully!'), backgroundColor: AppTheme.success),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error updating demerits: $e'), backgroundColor: AppTheme.error),
+        );
+      }
+    }
+  }
+
+  Future<void> _toggleBanUser(String uid, bool currentlyBanned) async {
+    final newStatus = currentlyBanned ? 'approved' : 'banned';
+    try {
+      await FirebaseFirestore.instance.collection('users').doc(uid).update({
+        'approvalStatus': newStatus,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(currentlyBanned ? 'User account unbanned successfully.' : 'User account banned by Admin.'),
+            backgroundColor: currentlyBanned ? AppTheme.success : AppTheme.error,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error updating ban status: $e'), backgroundColor: AppTheme.error),
+        );
+      }
+    }
   }
 
   Widget _metricBox({
@@ -2243,75 +2303,6 @@ class _AdminDashboardState extends State<AdminDashboard>
         ],
       ),
     );
-  }
-
-  Future<void> _confirmBanBusiness(int index) async {
-    final entity = _entities[index];
-
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Ban Business Entity?'),
-        content: Text(
-          'Are you sure you want to ban ${entity.name} from StockLink?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.error,
-            ),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Confirm Ban'),
-          ),
-        ],
-      ),
-    );
-
-    if (confirm == true) {
-      await _banBusinessEntity(index);
-    }
-  }
-
-  Future<void> _banBusinessEntity(int index) async {
-    final ent = _entities[index];
-
-    setState(() => ent.status = 'BANNED');
-
-    await _logAdminAction(
-      'BUSINESS_BANNED',
-      'Banned business entity ${ent.name}',
-    );
-
-    try {
-      final snap = await FirebaseFirestore.instance
-          .collection('users')
-          .where('businessName', isEqualTo: ent.name)
-          .get();
-
-      for (final doc in snap.docs) {
-        await doc.reference.update({
-          'approvalStatus': 'blocked',
-          'rejectionReason':
-          'Banned by Admin for policy violation / excessive demerits.',
-          'updatedAt': FieldValue.serverTimestamp(),
-        });
-      }
-    } catch (e) {
-      debugPrint('Ban entity notice: $e');
-    }
-
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('BANNED ${ent.name} from StockLink platform!'),
-          backgroundColor: AppTheme.error,
-        ),
-      );
-    }
   }
 
   // ---------------------------------------------------------------------------
