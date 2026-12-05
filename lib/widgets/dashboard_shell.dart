@@ -97,12 +97,12 @@ class DashboardShell extends StatelessWidget {
           label: 'Catalog',
         ),
         BottomNavigationBarItem(
-          icon: Icon(Icons.warehouse_rounded),
-          label: 'Inventory',
+          icon: Icon(Icons.receipt_long_rounded),
+          label: 'Orders',
         ),
         BottomNavigationBarItem(
-          icon: Icon(Icons.post_add_rounded),
-          label: 'Publish',
+          icon: Icon(Icons.person_rounded),
+          label: 'Profile',
         ),
       ];
     }
@@ -118,8 +118,12 @@ class DashboardShell extends StatelessWidget {
           label: 'Route Map',
         ),
         BottomNavigationBarItem(
-          icon: Icon(Icons.verified_user_rounded),
-          label: 'Fleet',
+          icon: Icon(Icons.receipt_long_rounded),
+          label: 'Orders',
+        ),
+        BottomNavigationBarItem(
+          icon: Icon(Icons.person_rounded),
+          label: 'Profile',
         ),
       ];
     }
