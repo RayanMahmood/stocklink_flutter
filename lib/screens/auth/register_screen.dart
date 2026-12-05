@@ -6,7 +6,6 @@ import '../../theme/app_theme.dart';
 import '../../models/models.dart';
 import '../../providers/session_provider.dart';
 import '../shared/location_picker_screen.dart';
-import '../../models/location_result.dart';
 
 
 class RegisterScreen extends StatefulWidget {
@@ -505,11 +504,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
             IconButton(
                 icon: const Icon(Icons.arrow_back_rounded),
                 onPressed: () => setState(() => _wizardStep = 1)),
-            const Text('Company Details (Step 2 of 3)',
-                style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w900,
-                    color: AppTheme.navy)),
+            const Expanded(
+              child: Text('Company Details (Step 2 of 3)',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w900,
+                      color: AppTheme.navy)),
+            ),
           ],
         ),
         const SizedBox(height: 12),
@@ -633,11 +636,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
             IconButton(
                 icon: const Icon(Icons.arrow_back_rounded),
                 onPressed: () => setState(() => _wizardStep = 2)),
-            const Text('Compliance & Banking (Step 3 of 3)',
-                style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w900,
-                    color: AppTheme.navy)),
+            const Expanded(
+              child: Text('Compliance & Banking (Step 3 of 3)',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w900,
+                      color: AppTheme.navy)),
+            ),
           ],
         ),
         const SizedBox(height: 12),
@@ -812,11 +819,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
             IconButton(
                 icon: const Icon(Icons.arrow_back_rounded),
                 onPressed: () => setState(() => _wizardStep = 1)),
-            const Text('Wholesaler Verification (Page 2 of 2)',
-                style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w900,
-                    color: AppTheme.navy)),
+            const Expanded(
+              child: Text('Wholesaler Verification (Page 2 of 2)',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w900,
+                      color: AppTheme.navy)),
+            ),
           ],
         ),
         const SizedBox(height: 12),

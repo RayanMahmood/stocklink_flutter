@@ -268,34 +268,42 @@ class _PriceComparisonScreenState extends State<PriceComparisonScreen> {
                                     Row(
                                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                       children: [
-                                        RichText(
-                                          text: TextSpan(
-                                            text: 'Rs ${offer.price.toStringAsFixed(0)} ',
-                                            style: TextStyle(
-                                              fontSize: 18,
-                                              fontWeight: FontWeight.w900,
-                                              color: isBestPrice
-                                                  ? AppTheme.success
-                                                  : AppTheme.navy,
-                                            ),
-                                            children: [
-                                              TextSpan(
-                                                text: '/ ${offer.unit}',
-                                                style: const TextStyle(
-                                                  fontSize: 11,
-                                                  fontWeight: FontWeight.normal,
-                                                  color: AppTheme.textMuted,
+                                        Expanded(
+                                          child: FittedBox(
+                                            fit: BoxFit.scaleDown,
+                                            alignment: Alignment.centerLeft,
+                                            child: RichText(
+                                              text: TextSpan(
+                                                text: 'Rs ${offer.price.toStringAsFixed(0)} ',
+                                                style: TextStyle(
+                                                  fontSize: 18,
+                                                  fontWeight: FontWeight.w900,
+                                                  color: isBestPrice
+                                                      ? AppTheme.success
+                                                      : AppTheme.navy,
                                                 ),
+                                                children: [
+                                                  TextSpan(
+                                                    text: '/ ${offer.unit}',
+                                                    style: const TextStyle(
+                                                      fontSize: 11,
+                                                      fontWeight: FontWeight.normal,
+                                                      color: AppTheme.textMuted,
+                                                    ),
+                                                  ),
+                                                ],
                                               ),
-                                            ],
+                                            ),
                                           ),
                                         ),
+                                        const SizedBox(width: 8),
                                         ElevatedButton.icon(
                                           style: ElevatedButton.styleFrom(
                                             backgroundColor: isBestPrice
                                                 ? AppTheme.success
                                                 : AppTheme.blue,
-                                            minimumSize: const Size(100, 36),
+                                            minimumSize: const Size(90, 36),
+                                            padding: const EdgeInsets.symmetric(horizontal: 10),
                                           ),
                                           onPressed: () {
                                             context.read<CartProvider>().add(offer);

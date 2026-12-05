@@ -245,20 +245,27 @@ class _CartScreenState extends State<CartScreen> {
                       mainAxisAlignment:
                       MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text(
-                          'Total Amount',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w900,
-                            color: AppTheme.navy,
+                        const Expanded(
+                          child: Text(
+                            'Total Amount',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w900,
+                              color: AppTheme.navy,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                        Text(
-                          'Rs ${grandTotal.toStringAsFixed(0)}',
-                          style: const TextStyle(
-                            fontSize: 19,
-                            fontWeight: FontWeight.w900,
-                            color: AppTheme.navy,
+                        const SizedBox(width: 8),
+                        FittedBox(
+                          child: Text(
+                            'Rs ${grandTotal.toStringAsFixed(0)}',
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w900,
+                              color: AppTheme.navy,
+                            ),
                           ),
                         ),
                       ],

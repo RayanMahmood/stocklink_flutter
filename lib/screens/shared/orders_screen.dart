@@ -393,8 +393,27 @@ class _OrdersScreenState extends State<OrdersScreen>
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text('Total Invoice Payout:', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15, color: AppTheme.navy)),
-                    Text(Formatters.money(order.total), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: AppTheme.blue)),
+                    const Expanded(
+                      child: Text(
+                        'Total Invoice Payout:',
+                        style: TextStyle(
+                            fontWeight: FontWeight.w900,
+                            fontSize: 14,
+                            color: AppTheme.navy),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FittedBox(
+                      child: Text(
+                        Formatters.money(order.total),
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w900,
+                            fontSize: 16,
+                            color: AppTheme.blue),
+                      ),
+                    ),
                   ],
                 ),
               ],
