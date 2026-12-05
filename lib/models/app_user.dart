@@ -8,6 +8,9 @@ class AppUser {
     this.businessName = '',
     this.phone = '',
     this.city = 'Islamabad',
+    this.address = '',
+    this.latitude = 0.0,
+    this.longitude = 0.0,
     this.rejectionReason = '',
     this.approvedBy = '',
     this.rejectedBy = '',
@@ -33,6 +36,9 @@ class AppUser {
   final String businessName;
   final String phone;
   final String city;
+  final String address;
+  final double latitude;
+  final double longitude;
   final String rejectionReason;
   final String approvedBy;
   final String rejectedBy;
@@ -64,6 +70,9 @@ class AppUser {
         businessName: map['businessName'] as String? ?? '',
         phone: map['phone'] as String? ?? '',
         city: map['city'] as String? ?? 'Islamabad',
+        address: map['address'] as String? ?? '',
+        latitude: (map['latitude'] as num? ?? 0.0).toDouble(),
+        longitude: (map['longitude'] as num? ?? 0.0).toDouble(),
         rejectionReason: map['rejectionReason'] as String? ?? '',
         approvedBy: map['approvedBy'] as String? ?? '',
         rejectedBy: map['rejectedBy'] as String? ?? '',
@@ -89,6 +98,9 @@ class AppUser {
         'businessName': businessName,
         'phone': phone,
         'city': city,
+        'address': address,
+        'latitude': latitude,
+        'longitude': longitude,
         'rejectionReason': rejectionReason,
         'approvedBy': approvedBy,
         'rejectedBy': rejectedBy,

@@ -200,6 +200,41 @@ class SessionProvider extends ChangeNotifier {
     }
   }
 
+  // Update live user profile details including saved map location.
+  Future<void> updateProfile({
+    String? displayName,
+    String? businessName,
+    String? phone,
+    String? city,
+    String? address,
+    double? latitude,
+    double? longitude,
+  }) async {
+    if (firebaseUser == null) return;
+    loading = true;
+    notifyListeners();
+
+    try {
+      await _auth.updateUserProfile(
+        uid: firebaseUser!.uid,
+        displayName: displayName,
+        businessName: businessName,
+        phone: phone,
+        city: city,
+        address: address,
+        latitude: latitude,
+        longitude: longitude,
+      );
+      profile = await _auth.loadProfile(firebaseUser!.uid);
+    } catch (e) {
+      error = e.toString();
+      rethrow;
+    } finally {
+      loading = false;
+      notifyListeners();
+    }
+  }
+
   // Sign out the current user.
   Future<void> signOut() async {
     try {

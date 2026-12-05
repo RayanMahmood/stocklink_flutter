@@ -42,9 +42,11 @@ class _CartScreenState extends State<CartScreen> {
     final buyer = context.read<SessionProvider>().profile;
 
     final destinationController = TextEditingController(
-      text: buyer?.businessName.isNotEmpty == true
-          ? '${buyer!.businessName}, ${buyer.city}'
-          : '123 Business Street, Lahore, Pakistan',
+      text: buyer?.address.isNotEmpty == true
+          ? buyer!.address
+          : (buyer?.businessName.isNotEmpty == true
+              ? '${buyer!.businessName}, ${buyer.city}'
+              : 'Apex Tech Plaza, Sector F-10, Islamabad'),
     );
 
     String selectedPaymentMethod = 'Cash on Delivery';

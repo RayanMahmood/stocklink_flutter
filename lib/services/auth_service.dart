@@ -320,6 +320,40 @@ class AuthService {
     } catch (_) {}
   }
 
+  // Update live user profile details including address, city, latitude, and longitude.
+  Future<void> updateUserProfile({
+    required String uid,
+    String? displayName,
+    String? businessName,
+    String? phone,
+    String? city,
+    String? address,
+    double? latitude,
+    double? longitude,
+  }) async {
+    final updateData = <String, dynamic>{
+      if (displayName != null && displayName.isNotEmpty) 'displayName': displayName.trim(),
+      if (businessName != null && businessName.isNotEmpty) 'businessName': businessName.trim(),
+      if (phone != null && phone.isNotEmpty) 'phone': phone.trim(),
+      if (city != null && city.isNotEmpty) 'city': city.trim(),
+      if (address != null && address.isNotEmpty) 'address': address.trim(),
+      if (latitude != null) 'latitude': latitude,
+      if (longitude != null) 'longitude': longitude,
+      'updatedAt': FieldValue.serverTimestamp(),
+    };
+
+    final docRef = _firestore.collection('users').doc(uid);
+    await docRef.set(updateData, SetOptions(merge: true));
+
+    try {
+      final profile = await loadProfile(uid);
+      if (profile != null) {
+        _cachedProfile = profile;
+        await LocalDbService().cacheUser(profile);
+      }
+    } catch (_) {}
+  }
+
   // Delete/Revoke a user account record permanently by Admin.
   Future<void> deleteUserAccountByAdmin(String uid) async {
     await _firestore.collection('users').doc(uid).delete();

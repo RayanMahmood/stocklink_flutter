@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../../theme/app_theme.dart';
 import '../../models/models.dart';
+import '../../providers/session_provider.dart';
 import 'location_picker_screen.dart';
-import '../../models/location_result.dart';
-
 
 class EditProfileScreen extends StatefulWidget {
   final UserRole userRole;
@@ -29,37 +29,53 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   late TextEditingController _vehiclePlateController;
   late TextEditingController _newPasswordController;
 
+  double? _selectedLat;
+  double? _selectedLng;
+  String? _selectedCity;
+  bool _isSaving = false;
+
   @override
   void initState() {
     super.initState();
-    _nameController = TextEditingController(text: widget.userName);
+    final session = context.read<SessionProvider>();
+    final profile = session.profile;
 
-    if (widget.userRole == UserRole.wholesaler) {
-      _emailController =
-          TextEditingController(text: 'sales@apexelectronics.com');
-      _phoneController = TextEditingController(text: '+92 321 9876543');
-      _addressController =
-          TextEditingController(text: 'Depot #12, Wholesale Market, Lahore');
-    } else if (widget.userRole == UserRole.company) {
-      _emailController =
-          TextEditingController(text: 'support@nationalhardware.com');
-      _phoneController = TextEditingController(text: '+92 300 1234567');
-      _addressController = TextEditingController(
-          text: 'Plot 45, Sector I-9 Industrial Area, Islamabad');
-    } else if (widget.userRole == UserRole.transporter) {
-      _emailController = TextEditingController(text: 'fleet@expresstech.com');
-      _phoneController = TextEditingController(text: '+92 333 7778899');
-      _addressController =
-          TextEditingController(text: 'Commercial Logistics Depot, Lahore');
-    } else {
-      _emailController = TextEditingController(text: 'tariq@apexstore.com');
-      _phoneController = TextEditingController(text: '+92 301 5554321');
-      _addressController = TextEditingController(
-          text: 'Apex Tech Plaza, Sector F-10, Islamabad');
-    }
+    _nameController = TextEditingController(
+      text: profile?.displayName.isNotEmpty == true
+          ? profile!.displayName
+          : widget.userName,
+    );
+
+    _emailController = TextEditingController(
+      text: profile?.email.isNotEmpty == true
+          ? profile!.email
+          : (widget.userRole == UserRole.wholesaler
+              ? 'sales@apexelectronics.com'
+              : (widget.userRole == UserRole.company
+                  ? 'support@nationalhardware.com'
+                  : 'tariq@apexstore.com')),
+    );
+
+    _phoneController = TextEditingController(
+      text: profile?.phone.isNotEmpty == true
+          ? profile!.phone
+          : '+92 300 1234567',
+    );
+
+    _addressController = TextEditingController(
+      text: profile?.address.isNotEmpty == true
+          ? profile!.address
+          : (widget.userRole == UserRole.company
+              ? 'Plot 45, Sector I-9 Industrial Area, Islamabad'
+              : 'Apex Tech Plaza, Sector F-10, Islamabad'),
+    );
+
+    _selectedLat = profile?.latitude != 0.0 ? profile?.latitude : null;
+    _selectedLng = profile?.longitude != 0.0 ? profile?.longitude : null;
+    _selectedCity = profile?.city;
 
     _vehiclePlateController =
-        TextEditingController(text: 'ABC-1234 (Isuzu 3-Ton Truck)');
+        TextEditingController(text: profile?.vehicleNumber.isNotEmpty == true ? profile!.vehicleNumber : 'ABC-1234 (Isuzu 3-Ton Truck)');
     _newPasswordController = TextEditingController();
   }
 
@@ -107,6 +123,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       context,
       MaterialPageRoute(
         builder: (_) => LocationPickerScreen(
+          initialLatitude: _selectedLat,
+          initialLongitude: _selectedLng,
           initialAddress: _addressController.text,
         ),
       ),
@@ -115,14 +133,58 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     if (result != null && mounted) {
       setState(() {
         _addressController.text = result.address;
+        _selectedLat = result.latitude;
+        _selectedLng = result.longitude;
+        _selectedCity = result.city;
       });
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Selected location from Google Map: ${result.address}'),
+          content: Text('Saved live location from Map: ${result.address}'),
           backgroundColor: AppTheme.success,
         ),
       );
+    }
+  }
+
+  Future<void> _saveProfile() async {
+    final session = context.read<SessionProvider>();
+    setState(() => _isSaving = true);
+
+    try {
+      await session.updateProfile(
+        displayName: _nameController.text.trim(),
+        phone: _phoneController.text.trim(),
+        address: _addressController.text.trim(),
+        city: _selectedCity,
+        latitude: _selectedLat,
+        longitude: _selectedLng,
+      );
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Saved live location and profile updates successfully!'),
+            backgroundColor: AppTheme.success,
+          ),
+        );
+        if (widget.onBack != null) {
+          widget.onBack!();
+        } else {
+          Navigator.pop(context);
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error saving profile: $e'),
+            backgroundColor: AppTheme.error,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
     }
   }
 
@@ -160,52 +222,47 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Avatar Photo Picker & Profile Health Header
-              Container(
-                padding: const EdgeInsets.all(20),
-                decoration: AppTheme.cardDecoration(borderRadius: 22),
+              // Profile Header Banner Card
+              Center(
                 child: Column(
                   children: [
-                    Center(
-                      child: Stack(
-                        children: [
-                          CircleAvatar(
-                            radius: 44,
-                            backgroundColor:
-                                isTransporter ? AppTheme.purple : AppTheme.blue,
-                            child: Icon(
-                              isTransporter
-                                  ? Icons.person_rounded
-                                  : (widget.userRole == UserRole.wholesaler
-                                      ? Icons.storefront_rounded
-                                      : Icons.store_rounded),
-                              size: 48,
-                              color: Colors.white,
-                            ),
+                    Stack(
+                      children: [
+                        CircleAvatar(
+                          radius: 46,
+                          backgroundColor: AppTheme.blue,
+                          child: Icon(
+                            isTransporter
+                                ? Icons.local_shipping_rounded
+                                : (widget.userRole == UserRole.shopkeeper
+                                    ? Icons.storefront_rounded
+                                    : Icons.store_rounded),
+                            size: 48,
+                            color: Colors.white,
                           ),
-                          Positioned(
-                            bottom: 0,
-                            right: 0,
-                            child: GestureDetector(
-                              onTap: () {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                      content: Text('Profile Photo Updated!')),
-                                );
-                              },
-                              child: Container(
-                                padding: const EdgeInsets.all(8),
-                                decoration: const BoxDecoration(
-                                  color: AppTheme.blue,
-                                  shape: BoxShape.circle,
-                                ),
-                                child: const Icon(Icons.camera_alt_rounded,
-                                    color: Colors.white, size: 16),
+                        ),
+                        Positioned(
+                          bottom: 0,
+                          right: 0,
+                          child: GestureDetector(
+                            onTap: () {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                    content: Text('Profile Photo Updated!')),
+                              );
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: const BoxDecoration(
+                                color: AppTheme.blue,
+                                shape: BoxShape.circle,
                               ),
+                              child: const Icon(Icons.camera_alt_rounded,
+                                  color: Colors.white, size: 16),
                             ),
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 10),
                     Text(
@@ -241,38 +298,29 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                   ],
                 ),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 24),
 
-              const Text(
-                'Personal & Business Details',
-                style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                    color: AppTheme.navy),
-              ),
-              const SizedBox(height: 12),
-
+              // Form Fields
               _buildFieldLabel(_getBusinessNameLabel()),
               TextField(
                 controller: _nameController,
                 decoration: AppTheme.inputDecoration(
-                  hintText: 'Enter name',
-                  prefixIcon: const Icon(Icons.storefront_outlined,
-                      color: AppTheme.textMuted),
+                  hintText: 'Enter business name',
+                  prefixIcon: const Icon(Icons.business_rounded, color: AppTheme.blue),
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
 
-              _buildFieldLabel('Email Address'),
+              _buildFieldLabel('Primary Email Address'),
               TextField(
                 controller: _emailController,
+                readOnly: true,
                 decoration: AppTheme.inputDecoration(
-                  hintText: 'Enter email',
-                  prefixIcon: const Icon(Icons.email_outlined,
-                      color: AppTheme.textMuted),
+                  hintText: 'user@company.com',
+                  prefixIcon: const Icon(Icons.email_outlined, color: AppTheme.textMuted),
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
 
               _buildFieldLabel('Contact Phone Number'),
               TextField(
@@ -280,84 +328,71 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                 keyboardType: TextInputType.phone,
                 decoration: AppTheme.inputDecoration(
                   hintText: '+92 300 1234567',
-                  prefixIcon: const Icon(Icons.phone_outlined,
-                      color: AppTheme.textMuted),
+                  prefixIcon: const Icon(Icons.phone_outlined, color: AppTheme.blue),
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
 
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  _buildFieldLabel(_getLocationLabel()),
-                  TextButton.icon(
-                    onPressed: _pickLocationFromMap,
-                    icon: const Icon(Icons.map_rounded, size: 16, color: AppTheme.blue),
-                    label: const Text('Pick on Map 🗺️', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.blue)),
-                  ),
-                ],
-              ),
+              _buildFieldLabel(_getLocationLabel()),
               TextField(
                 controller: _addressController,
+                maxLines: 2,
                 decoration: AppTheme.inputDecoration(
-                  hintText: 'Enter location address',
-                  prefixIcon: const Icon(Icons.location_on_outlined,
-                      color: AppTheme.textMuted),
+                  hintText: 'Enter exact location or tap map icon',
+                  prefixIcon: const Icon(Icons.location_on_outlined, color: AppTheme.blue),
                   suffixIcon: IconButton(
-                    icon: const Icon(Icons.my_location_rounded, color: AppTheme.blue),
-                    tooltip: 'Select on Google Maps',
+                    icon: const Icon(Icons.map_rounded, color: AppTheme.blue),
+                    tooltip: 'Pick live location on Map',
                     onPressed: _pickLocationFromMap,
                   ),
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
 
               if (isTransporter) ...[
-                _buildFieldLabel('Vehicle Model & Registration Plate'),
+                _buildFieldLabel('Vehicle Reg Number & Fleet Details'),
                 TextField(
                   controller: _vehiclePlateController,
                   decoration: AppTheme.inputDecoration(
-                    hintText: 'ABC-1234 (Isuzu 3-Ton Truck)',
-                    prefixIcon: const Icon(Icons.local_shipping_outlined,
-                        color: AppTheme.textMuted),
+                    hintText: 'ABC-1234',
+                    prefixIcon: const Icon(Icons.directions_bus_rounded, color: AppTheme.blue),
                   ),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 16),
               ],
 
-              _buildFieldLabel('Update Password (Optional)'),
+              _buildFieldLabel('New Security Password (Optional)'),
               TextField(
                 controller: _newPasswordController,
                 obscureText: true,
                 decoration: AppTheme.inputDecoration(
                   hintText: 'Leave blank to keep current password',
-                  prefixIcon: const Icon(Icons.lock_outline_rounded,
-                      color: AppTheme.textMuted),
+                  prefixIcon: const Icon(Icons.lock_outline, color: AppTheme.textMuted),
                 ),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 28),
 
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.blue,
-                  minimumSize: const Size.fromHeight(50),
+              // Save Button
+              SizedBox(
+                width: double.infinity,
+                height: 50,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.blue,
+                  ),
+                  onPressed: _isSaving ? null : _saveProfile,
+                  icon: _isSaving
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                        )
+                      : const Icon(Icons.save_rounded),
+                  label: Text(
+                    _isSaving ? 'Saving Updates...' : 'Save Live Location & Profile',
+                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900),
+                  ),
                 ),
-                onPressed: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text(
-                          'Profile & Business Details Updated Successfully!'),
-                      backgroundColor: AppTheme.success,
-                    ),
-                  );
-                  if (widget.onBack != null) {
-                    widget.onBack!();
-                  }
-                },
-                icon: const Icon(Icons.save_rounded),
-                label: const Text('Save Profile Updates',
-                    style:
-                        TextStyle(fontSize: 14, fontWeight: FontWeight.w900)),
               ),
             ],
           ),
