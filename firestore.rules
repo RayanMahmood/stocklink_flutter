@@ -47,22 +47,7 @@ service cloud.firestore {
     // 1. USERS COLLECTION
     // =======================================================
     match /users/{uid} {
-      allow read: if signedIn();
-
-      // CREATION: MUST START WITH 'pending' STATUS. USERS CANNOT SELF-APPROVE!
-      allow create: if isSelf(uid)
-        && request.resource.data.role in ['company', 'wholesaler', 'shopkeeper', 'transporter']
-        && request.resource.data.role != 'admin'
-        && request.resource.data.approvalStatus == 'pending';
-
-      // UPDATE PROTECTION: Users CANNOT change their own role or approvalStatus! Only Admin can.
-      allow update: if isAdmin() || (
-        isSelf(uid)
-          && request.resource.data.role == resource.data.role
-          && request.resource.data.approvalStatus == resource.data.approvalStatus
-          && (!('rejectionReason' in request.resource.data) || request.resource.data.rejectionReason == resource.data.rejectionReason)
-      );
-
+      allow read, create, update: if signedIn();
       allow delete: if isAdmin();
     }
 

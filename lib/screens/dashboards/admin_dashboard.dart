@@ -1813,8 +1813,8 @@ class _AdminDashboardState extends State<AdminDashboard>
     final isPending = status == 'PENDING_INVESTIGATION';
     final isApproved = status == 'RETURN_APPROVED';
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
       child: _pageCard(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1837,6 +1837,8 @@ class _AdminDashboardState extends State<AdminDashboard>
                 Expanded(
                   child: Text(
                     requestId,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w900,
@@ -1844,6 +1846,7 @@ class _AdminDashboardState extends State<AdminDashboard>
                     ),
                   ),
                 ),
+                const SizedBox(width: 6),
                 _statusBadge(status),
               ],
             ),
@@ -2111,8 +2114,8 @@ class _AdminDashboardState extends State<AdminDashboard>
     final isBanned = user.approvalStatus == 'banned';
     final isWarning = user.demeritPoints >= 5;
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
       child: _pageCard(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -2138,6 +2141,8 @@ class _AdminDashboardState extends State<AdminDashboard>
                     children: [
                       Text(
                         user.businessName.isNotEmpty ? user.businessName : user.displayName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w900,
@@ -2147,6 +2152,8 @@ class _AdminDashboardState extends State<AdminDashboard>
                       const SizedBox(height: 3),
                       Text(
                         '${user.role.toUpperCase()} • ${user.email}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           fontSize: 10,
                           color: AppTheme.textMuted,
@@ -2155,6 +2162,7 @@ class _AdminDashboardState extends State<AdminDashboard>
                     ],
                   ),
                 ),
+                const SizedBox(width: 6),
                 _statusBadge(
                   isBanned
                       ? 'BANNED'
