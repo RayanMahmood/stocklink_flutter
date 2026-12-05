@@ -1,9 +1,14 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:geocoding/geocoding.dart';
+import 'package:http/http.dart' as http;
 import '../../theme/app_theme.dart';
 import '../../models/location_result.dart';
+
+enum MapTileType { standard, satellite, topo }
 
 class LocationPickerScreen extends StatefulWidget {
   final double? initialLatitude;
@@ -22,7 +27,7 @@ class LocationPickerScreen extends StatefulWidget {
 }
 
 class _LocationPickerScreenState extends State<LocationPickerScreen> {
-  GoogleMapController? _mapController;
+  final MapController _mapController = MapController();
   
   // Default fallback center: Islamabad, Pakistan
   static const double _defaultLat = 33.6844;
@@ -36,7 +41,7 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
 
   bool _isLoadingAddress = false;
   bool _isGettingLocation = false;
-  MapType _currentMapType = MapType.normal;
+  MapTileType _currentMapType = MapTileType.standard;
   final TextEditingController _searchController = TextEditingController();
 
   @override
@@ -54,8 +59,19 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
   @override
   void dispose() {
     _searchController.dispose();
-    _mapController?.dispose();
+    _mapController.dispose();
     super.dispose();
+  }
+
+  String get _tileUrl {
+    switch (_currentMapType) {
+      case MapTileType.satellite:
+        return 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+      case MapTileType.topo:
+        return 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png';
+      case MapTileType.standard:
+        return 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+    }
   }
 
   Future<void> _reverseGeocode(double lat, double lng) async {
@@ -79,26 +95,50 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
           if (country.isNotEmpty) country
         ].join(', ');
 
-        setState(() {
-          _selectedAddress = formattedAddress.isNotEmpty
-              ? formattedAddress
-              : 'Lat: ${lat.toStringAsFixed(4)}, Lng: ${lng.toStringAsFixed(4)}';
-          _selectedCity = locality.isNotEmpty ? locality : 'Islamabad';
-          _selectedCountry = country.isNotEmpty ? country : 'Pakistan';
-        });
-      } else {
-        setState(() {
-          _selectedAddress =
-              'Selected Point (${lat.toStringAsFixed(4)}, ${lng.toStringAsFixed(4)})';
-        });
+        if (mounted) {
+          setState(() {
+            _selectedAddress = formattedAddress.isNotEmpty
+                ? formattedAddress
+                : 'Lat: ${lat.toStringAsFixed(4)}, Lng: ${lng.toStringAsFixed(4)}';
+            _selectedCity = locality.isNotEmpty ? locality : 'Islamabad';
+            _selectedCountry = country.isNotEmpty ? country : 'Pakistan';
+            _isLoadingAddress = false;
+          });
+        }
+        return;
       }
-    } catch (e) {
+    } catch (_) {}
+
+    // Fallback: OpenStreetMap Nominatim
+    try {
+      final response = await http.get(
+        Uri.parse('https://nominatim.openstreetmap.org/reverse?format=json&lat=$lat&lon=$lng'),
+        headers: {'User-Agent': 'StockLink_Flutter_App'},
+      );
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        final displayName = data['display_name'] as String?;
+        final addressObj = data['address'] as Map<String, dynamic>?;
+        final city = addressObj?['city'] ?? addressObj?['town'] ?? addressObj?['state'] ?? 'Islamabad';
+        final country = addressObj?['country'] ?? 'Pakistan';
+
+        if (displayName != null && mounted) {
+          setState(() {
+            _selectedAddress = displayName;
+            _selectedCity = city;
+            _selectedCountry = country;
+            _isLoadingAddress = false;
+          });
+          return;
+        }
+      }
+    } catch (_) {}
+
+    if (mounted) {
       setState(() {
         _selectedAddress =
             'Location Pin (${lat.toStringAsFixed(4)}, ${lng.toStringAsFixed(4)})';
-      });
-    } finally {
-      setState(() {
         _isLoadingAddress = false;
       });
     }
@@ -157,7 +197,7 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
       );
 
       final newLatLng = LatLng(position.latitude, position.longitude);
-      _mapController?.animateCamera(CameraUpdate.newLatLngZoom(newLatLng, 16.0));
+      _mapController.move(newLatLng, 16.0);
       await _reverseGeocode(position.latitude, position.longitude);
     } catch (e) {
       if (mounted) {
@@ -185,27 +225,39 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
       if (locations.isNotEmpty) {
         final loc = locations.first;
         final target = LatLng(loc.latitude, loc.longitude);
-        _mapController?.animateCamera(CameraUpdate.newLatLngZoom(target, 15.0));
+        _mapController.move(target, 15.0);
         await _reverseGeocode(loc.latitude, loc.longitude);
-      } else {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('No location found for "$query"')),
-          );
+        return;
+      }
+    } catch (_) {}
+
+    try {
+      final response = await http.get(
+        Uri.parse('https://nominatim.openstreetmap.org/search?format=json&q=${Uri.encodeComponent(query)}'),
+        headers: {'User-Agent': 'StockLink_Flutter_App'},
+      );
+
+      if (response.statusCode == 200) {
+        final List results = jsonDecode(response.body);
+        if (results.isNotEmpty) {
+          final first = results.first;
+          final lat = double.parse(first['lat']);
+          final lon = double.parse(first['lon']);
+          final target = LatLng(lat, lon);
+          _mapController.move(target, 15.0);
+          await _reverseGeocode(lat, lon);
+          return;
         }
       }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Search error: $e'),
-            backgroundColor: AppTheme.error,
-          ),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _isLoadingAddress = false);
+    } catch (_) {}
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('No location found for "$query"')),
+      );
     }
+
+    if (mounted) setState(() => _isLoadingAddress = false);
   }
 
   void _confirmSelection() {
@@ -224,31 +276,31 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text(
-          'Select Location on Google Map',
+          'Select Location on Map',
           style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
         ),
         backgroundColor: AppTheme.navy,
         foregroundColor: Colors.white,
         actions: [
-          PopupMenuButton<MapType>(
+          PopupMenuButton<MapTileType>(
             icon: const Icon(Icons.layers_rounded, color: Colors.white),
             tooltip: 'Map Layer Type',
-            onSelected: (MapType type) {
+            onSelected: (MapTileType type) {
               setState(() => _currentMapType = type);
             },
             itemBuilder: (context) => [
               const PopupMenuItem(
-                value: MapType.normal,
+                value: MapTileType.standard,
                 child: Row(
                   children: [
                     Icon(Icons.map_outlined, color: AppTheme.blue),
                     SizedBox(width: 8),
-                    Text('Default Map'),
+                    Text('OpenStreetMap'),
                   ],
                 ),
               ),
               const PopupMenuItem(
-                value: MapType.satellite,
+                value: MapTileType.satellite,
                 child: Row(
                   children: [
                     Icon(Icons.satellite_alt_rounded, color: AppTheme.blue),
@@ -258,22 +310,12 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
                 ),
               ),
               const PopupMenuItem(
-                value: MapType.terrain,
+                value: MapTileType.topo,
                 child: Row(
                   children: [
                     Icon(Icons.terrain_rounded, color: AppTheme.blue),
                     SizedBox(width: 8),
                     Text('Terrain View'),
-                  ],
-                ),
-              ),
-              const PopupMenuItem(
-                value: MapType.hybrid,
-                child: Row(
-                  children: [
-                    Icon(Icons.layers_clear_rounded, color: AppTheme.blue),
-                    SizedBox(width: 8),
-                    Text('Hybrid View'),
                   ],
                 ),
               ),
@@ -283,74 +325,62 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
       ),
       body: Stack(
         children: [
-          // 1. Google Map
-          GoogleMap(
-            initialCameraPosition: CameraPosition(
-              target: LatLng(_selectedLat, _selectedLng),
-              zoom: 15.0,
+          // 1. OpenStreetMap FlutterMap
+          FlutterMap(
+            mapController: _mapController,
+            options: MapOptions(
+              initialCenter: LatLng(_selectedLat, _selectedLng),
+              initialZoom: 15.0,
+              onTap: (tapPosition, point) {
+                _mapController.move(point, _mapController.camera.zoom);
+                _reverseGeocode(point.latitude, point.longitude);
+              },
             ),
-            mapType: _currentMapType,
-            myLocationEnabled: true,
-            myLocationButtonEnabled: false,
-            zoomControlsEnabled: false,
-            compassEnabled: true,
-            onMapCreated: (controller) {
-              _mapController = controller;
-            },
-            onTap: (LatLng position) {
-              _mapController?.animateCamera(
-                CameraUpdate.newLatLng(position),
-              );
-              _reverseGeocode(position.latitude, position.longitude);
-            },
-            onCameraIdle: () {
-              // Optionally reverse geocode on pan stop
-            },
-            markers: {
-              Marker(
-                markerId: const MarkerId('selected_location'),
-                position: LatLng(_selectedLat, _selectedLng),
-                draggable: true,
-                onDragEnd: (newPosition) {
-                  _reverseGeocode(newPosition.latitude, newPosition.longitude);
-                },
-                infoWindow: InfoWindow(
-                  title: 'Selected Location',
-                  snippet: _selectedAddress,
-                ),
+            children: [
+              TileLayer(
+                urlTemplate: _tileUrl,
+                userAgentPackageName: 'com.example.stocklink',
               ),
-            },
-          ),
-
-          // 2. Center Pin Overlay Indicator
-          Center(
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: 36),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: AppTheme.navy,
-                      borderRadius: BorderRadius.circular(12),
+              MarkerLayer(
+                markers: [
+                  Marker(
+                    point: LatLng(_selectedLat, _selectedLng),
+                    width: 50,
+                    height: 50,
+                    child: const Icon(
+                      Icons.location_pin,
+                      color: Colors.redAccent,
+                      size: 46,
                     ),
-                    child: const Text(
-                      'Tap or drag to set location pin',
-                      style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  const Icon(
-                    Icons.location_pin,
-                    color: Colors.redAccent,
-                    size: 44,
                   ),
                 ],
+              ),
+            ],
+          ),
+
+          // 2. Center Pin Hint Banner
+          Positioned(
+            top: 76,
+            left: 0,
+            right: 0,
+            child: Center(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                decoration: BoxDecoration(
+                  color: AppTheme.navy.withValues(alpha: 0.9),
+                  borderRadius: BorderRadius.circular(20),
+                  boxShadow: const [
+                    BoxShadow(color: Colors.black26, blurRadius: 6),
+                  ],
+                ),
+                child: const Text(
+                  '📍 Tap anywhere on map to set location pin',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
               ),
             ),
           ),

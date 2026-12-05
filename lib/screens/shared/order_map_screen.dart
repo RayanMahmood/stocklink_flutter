@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 import '../../theme/app_theme.dart';
 import '../../models/models.dart';
 import 'location_picker_screen.dart';
@@ -21,21 +22,37 @@ class OrderMapScreen extends StatefulWidget {
 }
 
 class _OrderMapScreenState extends State<OrderMapScreen> {
-  GoogleMapController? _mapController;
+  final MapController _mapController = MapController();
 
   // Real GPS Coordinates (Islamabad B2B Logistics Route Example)
   static const LatLng _pickupLatLng = LatLng(33.6600, 73.0500); // Warehouse, Sector I-9
   static const LatLng _driverLatLng = LatLng(33.6750, 73.0600); // Live Driver Truck
   LatLng _deliveryLatLng = const LatLng(33.6844, 73.0479); // Apex Store, Sector F-10
 
-  MapType _currentMapType = MapType.normal;
+  MapTileType _currentMapType = MapTileType.standard;
   bool _disputeSubmitted = false;
-  String _disputeReason = '';
   double _userRating = 5.0;
   bool _hasRatedDriver = false;
   bool _orderDelivered = false;
   bool _absentReceiverReported = false;
   String _deliveryAddressLabel = 'Apex Tech Plaza, Sector F-10 Commercial Area, Islamabad';
+
+  @override
+  void dispose() {
+    _mapController.dispose();
+    super.dispose();
+  }
+
+  String get _tileUrl {
+    switch (_currentMapType) {
+      case MapTileType.satellite:
+        return 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+      case MapTileType.topo:
+        return 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png';
+      case MapTileType.standard:
+        return 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+    }
+  }
 
   void _showDriverRatingModal() {
     final commentController = TextEditingController();
@@ -194,7 +211,7 @@ class _OrderMapScreenState extends State<OrderMapScreen> {
                   ),
                   const SizedBox(height: 6),
                   DropdownButtonFormField<String>(
-                    value: selectedReason,
+                    initialValue: selectedReason,
                     decoration: AppTheme.inputDecoration(hintText: 'Select reason'),
                     items: reasons
                         .map((r) => DropdownMenuItem(
@@ -233,7 +250,6 @@ class _OrderMapScreenState extends State<OrderMapScreen> {
                   onPressed: () {
                     setState(() {
                       _disputeSubmitted = true;
-                      _disputeReason = selectedReason;
                     });
                     Navigator.pop(context);
                     ScaffoldMessenger.of(context).showSnackBar(
@@ -326,19 +342,17 @@ class _OrderMapScreenState extends State<OrderMapScreen> {
       ),
     );
 
-    if (result != null) {
+    if (result != null && mounted) {
       setState(() {
         _deliveryLatLng = LatLng(result.latitude, result.longitude);
         _deliveryAddressLabel = result.address;
       });
 
-      _mapController?.animateCamera(
-        CameraUpdate.newLatLngZoom(_deliveryLatLng, 15.0),
-      );
+      _mapController.move(_deliveryLatLng, 15.0);
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Updated delivery spot on Google Map: ${result.address}'),
+          content: Text('Updated delivery spot on Map: ${result.address}'),
           backgroundColor: AppTheme.success,
         ),
       );
@@ -351,7 +365,7 @@ class _OrderMapScreenState extends State<OrderMapScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Live Google Map #ORD-89A12'),
+        title: const Text('Live Delivery Map #ORD-89A12'),
         leading: widget.onBack != null
             ? IconButton(
                 icon: const Icon(Icons.arrow_back_rounded),
@@ -364,22 +378,22 @@ class _OrderMapScreenState extends State<OrderMapScreen> {
             tooltip: 'Pick Delivery Spot on Map',
             onPressed: _openLocationPicker,
           ),
-          PopupMenuButton<MapType>(
+          PopupMenuButton<MapTileType>(
             icon: const Icon(Icons.layers_rounded),
             tooltip: 'Map View Type',
             onSelected: (type) => setState(() => _currentMapType = type),
             itemBuilder: (_) => [
               const PopupMenuItem(
-                value: MapType.normal,
-                child: Text('Default Map'),
+                value: MapTileType.standard,
+                child: Text('OpenStreetMap'),
               ),
               const PopupMenuItem(
-                value: MapType.satellite,
+                value: MapTileType.satellite,
                 child: Text('Satellite View'),
               ),
               const PopupMenuItem(
-                value: MapType.hybrid,
-                child: Text('Hybrid View'),
+                value: MapTileType.topo,
+                child: Text('Terrain View'),
               ),
             ],
           ),
@@ -409,62 +423,62 @@ class _OrderMapScreenState extends State<OrderMapScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            // Google Map View Component
+            // OpenStreetMap View Component
             Expanded(
               child: Stack(
                 children: [
-                  GoogleMap(
-                    initialCameraPosition: CameraPosition(
-                      target: _driverLatLng,
-                      zoom: 13.5,
+                  FlutterMap(
+                    mapController: _mapController,
+                    options: MapOptions(
+                      initialCenter: _driverLatLng,
+                      initialZoom: 13.5,
                     ),
-                    mapType: _currentMapType,
-                    myLocationEnabled: false,
-                    zoomControlsEnabled: true,
-                    compassEnabled: true,
-                    onMapCreated: (controller) {
-                      _mapController = controller;
-                    },
-                    polylines: {
-                      Polyline(
-                        polylineId: const PolylineId('delivery_route'),
-                        points: [_pickupLatLng, _driverLatLng, _deliveryLatLng],
-                        color: AppTheme.blue,
-                        width: 5,
+                    children: [
+                      TileLayer(
+                        urlTemplate: _tileUrl,
+                        userAgentPackageName: 'com.example.stocklink',
                       ),
-                    },
-                    markers: {
-                      Marker(
-                        markerId: const MarkerId('pickup_warehouse'),
-                        position: _pickupLatLng,
-                        infoWindow: const InfoWindow(
-                          title: 'Warehouse Pickup',
-                          snippet: 'Sector I-9 Logistics Hub, Islamabad',
-                        ),
-                        icon: BitmapDescriptor.defaultMarkerWithHue(
-                            BitmapDescriptor.hueOrange),
+                      PolylineLayer(
+                        polylines: [
+                          Polyline(
+                            points: [_pickupLatLng, _driverLatLng, _deliveryLatLng],
+                            color: AppTheme.blue,
+                            strokeWidth: 5.0,
+                          ),
+                        ],
                       ),
-                      Marker(
-                        markerId: const MarkerId('driver_vehicle'),
-                        position: _driverLatLng,
-                        infoWindow: const InfoWindow(
-                          title: '🚛 Driver Kamran Khan',
-                          snippet: 'Isuzu 3-Ton Truck (ABC-1234) • En-route',
-                        ),
-                        icon: BitmapDescriptor.defaultMarkerWithHue(
-                            BitmapDescriptor.hueAzure),
+                      MarkerLayer(
+                        markers: [
+                          Marker(
+                            point: _pickupLatLng,
+                            width: 40,
+                            height: 40,
+                            child: const Tooltip(
+                              message: 'Warehouse Pickup: Sector I-9 Logistics Hub',
+                              child: Icon(Icons.store_rounded, color: Colors.orange, size: 36),
+                            ),
+                          ),
+                          Marker(
+                            point: _driverLatLng,
+                            width: 40,
+                            height: 40,
+                            child: const Tooltip(
+                              message: 'Driver Kamran Khan (ABC-1234)',
+                              child: Icon(Icons.local_shipping_rounded, color: AppTheme.blue, size: 36),
+                            ),
+                          ),
+                          Marker(
+                            point: _deliveryLatLng,
+                            width: 40,
+                            height: 40,
+                            child: Tooltip(
+                              message: 'Delivery Spot: $_deliveryAddressLabel',
+                              child: const Icon(Icons.location_on_rounded, color: Colors.redAccent, size: 38),
+                            ),
+                          ),
+                        ],
                       ),
-                      Marker(
-                        markerId: const MarkerId('delivery_destination'),
-                        position: _deliveryLatLng,
-                        infoWindow: InfoWindow(
-                          title: '📍 Delivery Spot',
-                          snippet: _deliveryAddressLabel,
-                        ),
-                        icon: BitmapDescriptor.defaultMarkerWithHue(
-                            BitmapDescriptor.hueRed),
-                      ),
-                    },
+                    ],
                   ),
 
                   // Map Floating Banner: Selected Location Action
@@ -496,7 +510,7 @@ class _OrderMapScreenState extends State<OrderMapScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 const Text(
-                                  'Live Google Maps Navigation',
+                                  'Live Navigation (OpenStreetMap)',
                                   style: TextStyle(
                                       color: Colors.white,
                                       fontWeight: FontWeight.bold,
