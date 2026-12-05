@@ -1,0 +1,2785 @@
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/material.dart';
+
+import '../../theme/app_theme.dart';
+import '../../core/app_constants.dart';
+import '../../core/formatters.dart';
+import '../../models/models.dart';
+import '../../services/auth_service.dart';
+
+class AdminDashboard extends StatefulWidget {
+  final VoidCallback? onBack;
+  final VoidCallback? onLogout;
+
+  const AdminDashboard({
+    super.key,
+    this.onBack,
+    this.onLogout,
+  });
+
+  @override
+  State<AdminDashboard> createState() => _AdminDashboardState();
+}
+
+class _AdminDashboardState extends State<AdminDashboard>
+    with SingleTickerProviderStateMixin {
+  late TabController _tabController;
+  final AuthService _authService = AuthService();
+
+  String _searchQuery = '';
+  String _roleFilter = 'All';
+  String _cityFilter = 'All';
+  String _statusFilter = 'All';
+
+  final List<OrderReturnRequest> _returnRequests =
+  List.from(MockData.sampleReturnRequests);
+
+  final List<BusinessEntity> _entities =
+  List.from(MockData.sampleEntities);
+
+  final List<Map<String, dynamic>> _auditLogs = [
+    {
+      'timestamp': DateTime.now().subtract(const Duration(minutes: 10)),
+      'action': 'ACCOUNT_APPROVED',
+      'details': 'Approved account for TechVision Distribution',
+      'admin': 'Admin System',
+    },
+    {
+      'timestamp': DateTime.now().subtract(const Duration(hours: 1)),
+      'action': 'RETURN_APPROVED',
+      'details': 'Approved return dispute #RET-402 (Rs 45,000)',
+      'admin': 'Admin System',
+    },
+    {
+      'timestamp': DateTime.now().subtract(const Duration(hours: 3)),
+      'action': 'DEMERIT_ISSUED',
+      'details': 'Issued +1 Demerit Point to Al-Madina Hardware Depot',
+      'admin': 'Admin System',
+    },
+  ];
+
+  static const Color _background = Color(0xFFF4F7FC);
+  static const Color _navy = Color(0xFF142B4A);
+  static const Color _blue = Color(0xFF246BFD);
+  static const Color _teal = Color(0xFF19A7A1);
+  static const Color _border = Color(0xFFE7ECF4);
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(length: 5, vsync: this);
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _logAdminAction(String action, String details) async {
+    final newLog = {
+      'timestamp': DateTime.now(),
+      'action': action,
+      'details': details,
+      'admin': 'Admin System',
+    };
+
+    setState(() => _auditLogs.insert(0, newLog));
+
+    try {
+      await FirebaseFirestore.instance.collection('audit_logs').add({
+        'action': action,
+        'details': details,
+        'admin': 'Admin System',
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    } catch (e) {
+      debugPrint('Audit log write notice: $e');
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // DESIGN HELPERS
+  // ---------------------------------------------------------------------------
+
+  Widget _pageCard({
+    required Widget child,
+    EdgeInsets padding = const EdgeInsets.all(18),
+    Color? color,
+  }) {
+    return Container(
+      padding: padding,
+      decoration: BoxDecoration(
+        color: color ?? Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: _border),
+        boxShadow: [
+          BoxShadow(
+            color: _navy.withValues(alpha: .035),
+            blurRadius: 18,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: child,
+    );
+  }
+
+  Widget _sectionHeading(
+      String title,
+      String subtitle, {
+        IconData icon = Icons.dashboard_rounded,
+      }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Row(
+        children: [
+          Container(
+            height: 42,
+            width: 42,
+            decoration: BoxDecoration(
+              color: _blue.withValues(alpha: .09),
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: Icon(icon, color: _blue, size: 21),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w900,
+                    color: _navy,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  subtitle,
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    color: AppTheme.textMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _statCard({
+    required String title,
+    required String value,
+    required IconData icon,
+    required Color color,
+    String? subtitle,
+  }) {
+    return _pageCard(
+      padding: const EdgeInsets.all(15),
+      child: Row(
+        children: [
+          Container(
+            height: 44,
+            width: 44,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: .10),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Icon(icon, color: color, size: 22),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: AppTheme.textMuted,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  value,
+                  style: const TextStyle(
+                    fontSize: 21,
+                    color: _navy,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                if (subtitle != null)
+                  Text(
+                    subtitle,
+                    style: const TextStyle(
+                      fontSize: 10,
+                      color: AppTheme.textMuted,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _statusBadge(String status) {
+    final normalized = status.toLowerCase();
+
+    final Color color;
+    final Color background;
+
+    if (normalized == 'approved' || normalized == 'return_approved') {
+      color = AppTheme.success;
+      background = const Color(0xFFECFDF5);
+    } else if (normalized == 'pending' ||
+        normalized == 'pending_investigation' ||
+        normalized == 'warning') {
+      color = AppTheme.warning;
+      background = const Color(0xFFFFF7E6);
+    } else if (normalized == 'active') {
+      color = _teal;
+      background = const Color(0xFFE6FFFB);
+    } else {
+      color = AppTheme.error;
+      background = const Color(0xFFFEF2F2);
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(30),
+      ),
+      child: Text(
+        status.replaceAll('_', ' ').toUpperCase(),
+        style: TextStyle(
+          color: color,
+          fontSize: 9.5,
+          fontWeight: FontWeight.w900,
+          letterSpacing: .3,
+        ),
+      ),
+    );
+  }
+
+  Widget _primaryButton({
+    required String label,
+    required VoidCallback onPressed,
+    IconData? icon,
+    Color color = _blue,
+  }) {
+    return ElevatedButton.icon(
+      onPressed: onPressed,
+      icon: Icon(icon ?? Icons.arrow_forward_rounded, size: 15),
+      label: Text(
+        label,
+        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
+      ),
+      style: ElevatedButton.styleFrom(
+        backgroundColor: color,
+        foregroundColor: Colors.white,
+        elevation: 0,
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(11),
+        ),
+      ),
+    );
+  }
+
+  Widget _outlineButton({
+    required String label,
+    required VoidCallback onPressed,
+    IconData? icon,
+  }) {
+    return OutlinedButton.icon(
+      onPressed: onPressed,
+      icon: Icon(icon ?? Icons.visibility_outlined, size: 15),
+      label: Text(
+        label,
+        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
+      ),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: _blue,
+        side: BorderSide(color: _blue.withValues(alpha: .35)),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(11),
+        ),
+      ),
+    );
+  }
+  Widget _emptyState(String message, IconData icon) {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, size: 45, color: Colors.blueGrey.shade200),
+          const SizedBox(height: 12),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: AppTheme.textMuted,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // MAIN HEADER AND NAVIGATION
+  // ---------------------------------------------------------------------------
+
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: _background,
+      body: SafeArea(
+        child: NestedScrollView(
+          floatHeaderSlivers: false,
+
+          // Header and navigation will scroll away.
+          headerSliverBuilder: (context, innerBoxIsScrolled) {
+            return [
+              SliverToBoxAdapter(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _buildHeader(),
+                    _buildNavigation(),
+                  ],
+                ),
+              ),
+            ];
+          },
+
+          // Dashboard tabs.
+          body: TabBarView(
+            controller: _tabController,
+            children: [
+              _buildApplicationsTab(),
+              _buildReturnsTab(),
+              _buildDemeritsTab(),
+              _buildFleetTrackingTab(),
+              _buildAuditLogsTab(),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+
+  Widget _buildHeader() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(20, 17, 16, 20),
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            Color(0xFF10243F),
+            Color(0xFF173D69),
+            Color(0xFF246BFD),
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.vertical(
+          bottom: Radius.circular(25),
+        ),
+      ),
+      child: Stack(
+        children: [
+          Positioned(
+            right: 5,
+            top: -35,
+            child: Icon(
+              Icons.admin_panel_settings_rounded,
+              size: 145,
+              color: Colors.white.withValues(alpha: .055),
+            ),
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  if (widget.onBack != null)
+                    IconButton(
+                      onPressed: widget.onBack,
+                      icon: const Icon(
+                        Icons.arrow_back_rounded,
+                        color: Colors.white,
+                      ),
+                    ),
+                  Container(
+                    height: 42,
+                    width: 42,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: .14),
+                      borderRadius: BorderRadius.circular(13),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: .18),
+                      ),
+                    ),
+                    child: const Icon(
+                      Icons.storefront_rounded,
+                      color: Colors.white,
+                      size: 23,
+                    ),
+                  ),
+                  const SizedBox(width: 11),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'STOCKLINK',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w900,
+                            fontSize: 17,
+                            letterSpacing: 1.5,
+                          ),
+                        ),
+                        Text(
+                          'ADMINISTRATION PORTAL',
+                          style: TextStyle(
+                            color: Colors.white70,
+                            fontSize: 9,
+                            letterSpacing: 1.3,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Logout',
+                    onPressed: () => _confirmLogout(context),
+                    icon: const Icon(
+                      Icons.logout_rounded,
+                      color: Colors.white,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+              const Text(
+                'Control Center',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 25,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              const SizedBox(height: 5),
+              Text(
+                'Manage businesses, users, disputes and platform activity.',
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: .78),
+                  fontSize: 11.5,
+                ),
+              ),
+              const SizedBox(height: 15),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 11,
+                  vertical: 7,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: .13),
+                  borderRadius: BorderRadius.circular(30),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: .18),
+                  ),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.circle,
+                      size: 8,
+                      color: Color(0xFF5DF2B1),
+                    ),
+                    SizedBox(width: 7),
+                    Text(
+                      'ADMIN SESSION ACTIVE',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 9,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: .8,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildNavigation() {
+    const tabs = [
+      Tab(icon: Icon(Icons.people_alt_rounded), text: 'Users'),
+      Tab(icon: Icon(Icons.assignment_return_rounded), text: 'Returns'),
+      Tab(icon: Icon(Icons.gavel_rounded), text: 'Demerits'),
+      Tab(icon: Icon(Icons.local_shipping_rounded), text: 'Fleet'),
+      Tab(icon: Icon(Icons.receipt_long_rounded), text: 'Audit Logs'),
+    ];
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 13, 12, 9),
+      padding: const EdgeInsets.all(5),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: _border),
+        boxShadow: [
+          BoxShadow(
+            color: _navy.withValues(alpha: .035),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: TabBar(
+        controller: _tabController,
+        isScrollable: true,
+        tabAlignment: TabAlignment.start,
+        dividerColor: Colors.transparent,
+        indicatorSize: TabBarIndicatorSize.tab,
+        indicator: BoxDecoration(
+          color: _blue,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        labelColor: Colors.white,
+        unselectedLabelColor: AppTheme.textMuted,
+        labelStyle: const TextStyle(
+          fontSize: 10.5,
+          fontWeight: FontWeight.w900,
+        ),
+        unselectedLabelStyle: const TextStyle(
+          fontSize: 10.5,
+          fontWeight: FontWeight.w700,
+        ),
+        tabs: tabs,
+      ),
+    );
+  }
+
+  void _confirmLogout(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(22),
+        ),
+        title: const Row(
+          children: [
+            Icon(Icons.logout_rounded, color: AppTheme.error),
+            SizedBox(width: 9),
+            Text(
+              'Confirm Logout',
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w900,
+                color: _navy,
+              ),
+            ),
+          ],
+        ),
+        content: const Text(
+          'Are you sure you want to logout from your StockLink Admin account?',
+          style: TextStyle(fontSize: 13, color: AppTheme.textMuted),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.error,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () {
+              Navigator.pop(ctx);
+              if (widget.onLogout != null) {
+                widget.onLogout!();
+              } else {
+                widget.onBack?.call();
+              }
+            },
+            icon: const Icon(Icons.logout, size: 16),
+            label: const Text('Logout'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // USER ACCOUNT ACTIONS
+  // ---------------------------------------------------------------------------
+
+  void _showRejectionReasonDialog(AppUser user) {
+    final reasonController = TextEditingController();
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
+        title: const Row(
+          children: [
+            Icon(Icons.gavel_rounded, color: AppTheme.error),
+            SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Reject / Block Business',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
+              ),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Specify the rejection or blocking reason.',
+              style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: reasonController,
+              maxLines: 3,
+              decoration: AppTheme.inputDecoration(
+                hintText: 'Enter specific reason details...',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.error,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () async {
+              final messenger = ScaffoldMessenger.of(context);
+              final reason = reasonController.text.trim();
+
+              if (reason.isEmpty) {
+                messenger.showSnackBar(
+                  const SnackBar(content: Text('Please enter a reason.')),
+                );
+                return;
+              }
+
+              Navigator.pop(ctx);
+
+              try {
+                await _authService.updateUserApprovalWithReason(
+                  user.uid,
+                  'rejected',
+                  reason,
+                );
+
+                await _logAdminAction(
+                  'ACCOUNT_REJECTED',
+                  'Rejected/blocked account for ${user.businessName} (Reason: $reason)',
+                );
+
+                messenger.showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      'Account rejected/blocked for ${user.businessName}.',
+                    ),
+                    backgroundColor: AppTheme.error,
+                  ),
+                );
+              } catch (e) {
+                messenger.showSnackBar(
+                  SnackBar(content: Text('Error updating status: $e')),
+                );
+              }
+            },
+            child: const Text('Confirm Rejection'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showDocumentPreview(String title, String url) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
+        title: Text(
+          title,
+          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15),
+        ),
+        content: SizedBox(
+          width: 440,
+          height: 400,
+          child: url.isEmpty
+              ? const Center(child: Text('No document image uploaded.'))
+              : CachedNetworkImage(
+            imageUrl: url,
+            fit: BoxFit.contain,
+            placeholder: (_, __) => const Center(
+              child: CircularProgressIndicator(),
+            ),
+            errorWidget: (_, __, ___) => const Center(
+              child: Text('Failed to load document image.'),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showEditUserModal(AppUser user) {
+    final nameController = TextEditingController(text: user.displayName);
+    final businessController = TextEditingController(text: user.businessName);
+    final phoneController = TextEditingController(text: user.phone);
+    final cityController = TextEditingController(text: user.city);
+
+    String selectedRole = AppConstants.roles.contains(user.role)
+        ? user.role
+        : 'shopkeeper';
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(22),
+          ),
+          title: const Text(
+            'Edit User Account',
+            style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17),
+          ),
+          content: SizedBox(
+            width: 440,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _dialogField('Display Name', nameController, 'Full Name'),
+                  _dialogField(
+                    'Business / Store Name',
+                    businessController,
+                    'Business Name',
+                  ),
+                  _dialogField('Phone Number', phoneController, 'Phone'),
+                  _dialogField('City', cityController, 'City'),
+                  const Text(
+                    'Role',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 6),
+                  DropdownButtonFormField<String>(
+                    initialValue: selectedRole,
+                    items: AppConstants.roles
+                        .map(
+                          (r) => DropdownMenuItem(
+                        value: r,
+                        child: Text(r.toUpperCase()),
+                      ),
+                    )
+                        .toList(),
+                    onChanged: (value) {
+                      if (value != null) {
+                        setDialogState(() => selectedRole = value);
+                      }
+                    },
+                    decoration: AppTheme.inputDecoration(
+                      hintText: 'Select role',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton.icon(
+              icon: const Icon(Icons.save_rounded, size: 16),
+              label: const Text('Save Changes'),
+              onPressed: () async {
+                final messenger = ScaffoldMessenger.of(context);
+                Navigator.pop(ctx);
+
+                try {
+                  await _authService.updateUserDetails(
+                    uid: user.uid,
+                    displayName: nameController.text.trim(),
+                    businessName: businessController.text.trim(),
+                    phone: phoneController.text.trim(),
+                    city: cityController.text.trim(),
+                    role: selectedRole,
+                  );
+
+                  await _logAdminAction(
+                    'USER_UPDATED',
+                    'Updated details for user ${user.email} (Role: $selectedRole)',
+                  );
+
+                  messenger.showSnackBar(
+                    const SnackBar(
+                      content: Text('User account updated successfully!'),
+                      backgroundColor: AppTheme.success,
+                    ),
+                  );
+                } catch (e) {
+                  messenger.showSnackBar(
+                    SnackBar(
+                      content: Text('Error updating user: $e'),
+                      backgroundColor: AppTheme.error,
+                    ),
+                  );
+                }
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _dialogField(
+      String label,
+      TextEditingController controller,
+      String hint,
+      ) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 5),
+          TextField(
+            controller: controller,
+            decoration: AppTheme.inputDecoration(hintText: hint),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showAccountDetailsModal(AppUser user) {
+    final docs = <Map<String, String>>[];
+
+    if (user.companyLogoUrl.isNotEmpty) {
+      docs.add({'name': 'Company Logo', 'url': user.companyLogoUrl});
+    }
+    if (user.companyDocumentUrl.isNotEmpty) {
+      docs.add({'name': 'Company FBR Document', 'url': user.companyDocumentUrl});
+    }
+    if (user.shopImageUrl.isNotEmpty) {
+      docs.add({'name': 'Shop / Store Photo', 'url': user.shopImageUrl});
+    }
+    if (user.cnicFrontUrl.isNotEmpty) {
+      docs.add({'name': 'CNIC Front', 'url': user.cnicFrontUrl});
+    }
+    if (user.cnicBackUrl.isNotEmpty) {
+      docs.add({'name': 'CNIC Back', 'url': user.cnicBackUrl});
+    }
+    if (user.drivingLicenseUrl.isNotEmpty) {
+      docs.add({'name': 'Driving License / Permit', 'url': user.drivingLicenseUrl});
+    }
+    if (user.vehicleImageUrl.isNotEmpty) {
+      docs.add({'name': 'Vehicle Photo', 'url': user.vehicleImageUrl});
+    }
+    if (user.tradeLicenseUrl.isNotEmpty) {
+      docs.add({'name': 'Trade / SECP License', 'url': user.tradeLicenseUrl});
+    }
+    if (user.taxDocUrl.isNotEmpty) {
+      docs.add({'name': 'Tax Document / IBAN', 'url': user.taxDocUrl});
+    }
+
+    showDialog(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(22),
+        ),
+        title: Row(
+          children: [
+            const Icon(Icons.verified_user_rounded, color: _blue),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    user.businessName.isNotEmpty
+                        ? user.businessName
+                        : user.displayName,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w900,
+                      color: _navy,
+                    ),
+                  ),
+                  Text(
+                    'Account Audit • UID: ${user.uid}',
+                    style: const TextStyle(
+                      fontSize: 10,
+                      color: AppTheme.textMuted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        content: SizedBox(
+          width: 550,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _statusBadge(user.approvalStatus),
+                const SizedBox(height: 13),
+                if ((user.approvalStatus == 'rejected' ||
+                    user.approvalStatus == 'blocked') &&
+                    user.rejectionReason.isNotEmpty)
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    margin: const EdgeInsets.only(bottom: 15),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEF2F2),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      'Reason: ${user.rejectionReason}',
+                      style: const TextStyle(
+                        color: Color(0xFFB91C1C),
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                const Text(
+                  'Business & Contact Information',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w900,
+                    color: _navy,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                _buildDetailRow('Owner Name', user.displayName),
+                _buildDetailRow('Business Name', user.businessName),
+                _buildDetailRow('Email Address', user.email),
+                _buildDetailRow('Phone Number', user.phone),
+                _buildDetailRow('Registered City', user.city),
+                _buildDetailRow('Role', user.role.toUpperCase()),
+                if (user.vehicleNumber.isNotEmpty)
+                  _buildDetailRow('Vehicle Number', user.vehicleNumber),
+                if (user.vehicleModel.isNotEmpty)
+                  _buildDetailRow('Vehicle Model', user.vehicleModel),
+                const Divider(height: 25),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Verification Documents',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w900,
+                          color: _navy,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      '${docs.length} files',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: _blue,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                if (docs.isEmpty)
+                  const Text(
+                    'No verification documents uploaded.',
+                    style: TextStyle(
+                      color: AppTheme.textMuted,
+                      fontSize: 12,
+                    ),
+                  ),
+                ...docs.map(
+                      (doc) => Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: _background,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: _border),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.description_rounded,
+                          color: _blue,
+                        ),
+                        const SizedBox(width: 9),
+                        Expanded(
+                          child: Text(
+                            doc['name']!,
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        TextButton.icon(
+                          onPressed: () => _showDocumentPreview(
+                            doc['name']!,
+                            doc['url']!,
+                          ),
+                          icon: const Icon(Icons.visibility_rounded, size: 15),
+                          label: const Text('Preview'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Close'),
+          ),
+          if (user.approvalStatus != 'approved')
+            ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.success,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () async {
+                final messenger = ScaffoldMessenger.of(context);
+                Navigator.pop(dialogContext);
+
+                try {
+                  await _authService.updateUserApproval(user.uid, 'approved');
+                  await _logAdminAction(
+                    'ACCOUNT_APPROVED',
+                    'Approved account for ${user.businessName}',
+                  );
+
+                  messenger.showSnackBar(
+                    SnackBar(
+                      content: Text('Approved ${user.businessName}.'),
+                      backgroundColor: AppTheme.success,
+                    ),
+                  );
+                } catch (e) {
+                  messenger.showSnackBar(
+                    SnackBar(content: Text('Error: $e')),
+                  );
+                }
+              },
+              icon: const Icon(Icons.check_rounded, size: 15),
+              label: const Text('Approve'),
+            ),
+          if (user.approvalStatus != 'rejected')
+            ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.warning,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () {
+                Navigator.pop(dialogContext);
+                _showRejectionReasonDialog(user);
+              },
+              icon: const Icon(Icons.block_rounded, size: 15),
+              label: const Text('Reject / Block'),
+            ),
+          ElevatedButton.icon(
+            onPressed: () {
+              Navigator.pop(dialogContext);
+              _showEditUserModal(user);
+            },
+            icon: const Icon(Icons.edit_rounded, size: 15),
+            label: const Text('Edit'),
+          ),
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.error,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () async {
+              final messenger = ScaffoldMessenger.of(context);
+
+              final confirm = await showDialog<bool>(
+                context: context,
+                builder: (ctx) => AlertDialog(
+                  title: const Text('Delete Account Permanently'),
+                  content: Text(
+                    'Are you sure you want to delete ${user.businessName} (${user.email})? This action cannot be undone.',
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx, false),
+                      child: const Text('Cancel'),
+                    ),
+                    ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppTheme.error,
+                      ),
+                      onPressed: () => Navigator.pop(ctx, true),
+                      child: const Text('Delete'),
+                    ),
+                  ],
+                ),
+              );
+
+              if (confirm == true && mounted && dialogContext.mounted) {
+                Navigator.pop(dialogContext);
+
+                try {
+                  await _authService.deleteUserAccountByAdmin(user.uid);
+                  await _logAdminAction(
+                    'ACCOUNT_DELETED',
+                    'Deleted account for ${user.businessName} (${user.email})',
+                  );
+
+                  messenger.showSnackBar(
+                    const SnackBar(
+                      content: Text('Account deleted permanently.'),
+                      backgroundColor: AppTheme.error,
+                    ),
+                  );
+                } catch (e) {
+                  messenger.showSnackBar(
+                    SnackBar(content: Text('Error deleting account: $e')),
+                  );
+                }
+              }
+            },
+            icon: const Icon(Icons.delete_forever_rounded, size: 15),
+            label: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDetailRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 140,
+            child: Text(
+              label,
+              style: const TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: AppTheme.textMuted,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value.isEmpty ? 'Not provided' : value,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+                color: _navy,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // TAB 1: APPLICATIONS AND USERS
+  // ---------------------------------------------------------------------------
+
+  Widget _buildApplicationsTab() {
+    return StreamBuilder<List<AppUser>>(
+      stream: _authService.watchAllUsers(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator());
+        }
+
+        if (snapshot.hasError) {
+          return _emptyState(
+            'Unable to load user accounts.\n${snapshot.error}',
+            Icons.cloud_off_rounded,
+          );
+        }
+
+        final users = snapshot.data ?? [];
+
+        final pendingCount =
+            users.where((u) => u.approvalStatus == 'pending').length;
+        final approvedCount =
+            users.where((u) => u.approvalStatus == 'approved').length;
+        final rejectedCount = users.where(
+              (u) =>
+          u.approvalStatus == 'rejected' ||
+              u.approvalStatus == 'blocked',
+        ).length;
+
+        final filtered = users.where((user) {
+          final query = _searchQuery.toLowerCase();
+
+          final matchesSearch =
+              user.businessName.toLowerCase().contains(query) ||
+                  user.displayName.toLowerCase().contains(query) ||
+                  user.email.toLowerCase().contains(query);
+
+          final matchesRole = _roleFilter == 'All' ||
+              user.role.toLowerCase() == _roleFilter.toLowerCase();
+
+          final matchesCity =
+              _cityFilter == 'All' || user.city == _cityFilter;
+
+          final matchesStatus = _statusFilter == 'All' ||
+              user.approvalStatus.toLowerCase() ==
+                  _statusFilter.toLowerCase() ||
+              (_statusFilter.toLowerCase() == 'rejected' &&
+                  (user.approvalStatus == 'rejected' ||
+                      user.approvalStatus == 'blocked'));
+
+          return matchesSearch &&
+              matchesRole &&
+              matchesCity &&
+              matchesStatus;
+        }).toList();
+
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(15, 8, 15, 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _sectionHeading(
+                'Applications & Users',
+                'Review and manage registered StockLink accounts.',
+                icon: Icons.people_alt_rounded,
+              ),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final cards = [
+                    _statCard(
+                      title: 'Total Users',
+                      value: '${users.length}',
+                      icon: Icons.people_alt_rounded,
+                      color: _blue,
+                    ),
+                    _statCard(
+                      title: 'Pending',
+                      value: '$pendingCount',
+                      icon: Icons.hourglass_top_rounded,
+                      color: Colors.orange,
+                    ),
+                    _statCard(
+                      title: 'Approved',
+                      value: '$approvedCount',
+                      icon: Icons.verified_rounded,
+                      color: AppTheme.success,
+                    ),
+                    _statCard(
+                      title: 'Rejected / Blocked',
+                      value: '$rejectedCount',
+                      icon: Icons.block_rounded,
+                      color: AppTheme.error,
+                    ),
+                  ];
+
+                  if (constraints.maxWidth > 850) {
+                    return Row(
+                      children: cards
+                          .map(
+                            (card) => Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.only(right: 9),
+                            child: card,
+                          ),
+                        ),
+                      )
+                          .toList(),
+                    );
+                  }
+
+                  return GridView.count(
+                    crossAxisCount: 2,
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    childAspectRatio: 2.15,
+                    crossAxisSpacing: 9,
+                    mainAxisSpacing: 9,
+                    children: cards,
+                  );
+                },
+              ),
+              const SizedBox(height: 13),
+              _pageCard(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  children: [
+                    TextField(
+                      onChanged: (v) =>
+                          setState(() => _searchQuery = v.trim()),
+                      decoration: InputDecoration(
+                        hintText: 'Search business, owner or email...',
+                        prefixIcon: const Icon(
+                          Icons.search_rounded,
+                          color: _blue,
+                        ),
+                        suffixIcon: _searchQuery.isNotEmpty
+                            ? IconButton(
+                          onPressed: () {
+                            setState(() => _searchQuery = '');
+                          },
+                          icon: const Icon(Icons.close_rounded),
+                        )
+                            : null,
+                        filled: true,
+                        fillColor: _background,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 13,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(13),
+                          borderSide: BorderSide.none,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 9),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          _filterDropdown(
+                            label: 'Role',
+                            value: _roleFilter,
+                            values: [
+                              'All',
+                              'Company',
+                              'Wholesaler',
+                              'Shopkeeper',
+                              'Transporter',
+                              'Admin',
+                            ],
+                            onChanged: (v) =>
+                                setState(() => _roleFilter = v),
+                          ),
+                          const SizedBox(width: 8),
+                          _filterDropdown(
+                            label: 'City',
+                            value: _cityFilter,
+                            values: [
+                              'All',
+                              'Islamabad',
+                              'Lahore',
+                              'Karachi',
+                              'Rawalpindi',
+                            ],
+                            onChanged: (v) =>
+                                setState(() => _cityFilter = v),
+                          ),
+                          const SizedBox(width: 8),
+                          _filterDropdown(
+                            label: 'Status',
+                            value: _statusFilter,
+                            values: [
+                              'All',
+                              'Pending',
+                              'Approved',
+                              'Rejected',
+                            ],
+                            onChanged: (v) =>
+                                setState(() => _statusFilter = v),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  const Text(
+                    'Registered Accounts',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w900,
+                      color: _navy,
+                    ),
+                  ),
+                  const Spacer(),
+                  _statusBadge('${filtered.length} RESULTS'),
+                ],
+              ),
+              const SizedBox(height: 9),
+          Expanded(
+            child: filtered.isEmpty
+                ? _emptyState(
+              'No user accounts match your search or filters.',
+              Icons.person_search_rounded,
+            )
+                : ListView.builder(
+              primary: true,
+              itemCount: filtered.length,
+              padding: const EdgeInsets.only(bottom: 20),
+              itemBuilder: (context, index) {
+                final user = filtered[index];
+                return _userCard(user);
+              },
+            ),
+          ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _filterDropdown({
+    required String label,
+    required String value,
+    required List<String> values,
+    required ValueChanged<String> onChanged,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(
+        color: _background,
+        borderRadius: BorderRadius.circular(11),
+        border: Border.all(color: _border),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<String>(
+          value: value,
+          isDense: true,
+          style: const TextStyle(
+            color: _navy,
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+          ),
+          items: values
+              .map(
+                (item) => DropdownMenuItem(
+              value: item,
+              child: Text('$label: $item'),
+            ),
+          )
+              .toList(),
+          onChanged: (v) {
+            if (v != null) onChanged(v);
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _userCard(AppUser user) {
+    final isPending = user.approvalStatus == 'pending';
+    final isApproved = user.approvalStatus == 'approved';
+
+    final Color accent = isPending
+        ? AppTheme.warning
+        : isApproved
+        ? AppTheme.success
+        : AppTheme.error;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 11),
+      child: _pageCard(
+        padding: const EdgeInsets.all(15),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  height: 45,
+                  width: 45,
+                  decoration: BoxDecoration(
+                    color: _blue.withValues(alpha: .09),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: const Icon(
+                    Icons.business_rounded,
+                    color: _blue,
+                    size: 23,
+                  ),
+                ),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        user.businessName.isNotEmpty
+                            ? user.businessName
+                            : user.displayName,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w900,
+                          color: _navy,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${user.role.toUpperCase()} • ${user.email}',
+                        style: const TextStyle(
+                          fontSize: 10.5,
+                          color: AppTheme.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                _statusBadge(user.approvalStatus),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: _background,
+                borderRadius: BorderRadius.circular(11),
+              ),
+              child: Wrap(
+                spacing: 15,
+                runSpacing: 7,
+                children: [
+                  _smallInfo(Icons.location_on_outlined, user.city),
+                  _smallInfo(Icons.phone_outlined, user.phone),
+                ],
+              ),
+            ),
+            if ((user.approvalStatus == 'rejected' ||
+                user.approvalStatus == 'blocked') &&
+                user.rejectionReason.isNotEmpty) ...[
+              const SizedBox(height: 9),
+              Text(
+                'Reason: ${user.rejectionReason}',
+                style: const TextStyle(
+                  color: AppTheme.error,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 7,
+              runSpacing: 7,
+              children: [
+                _outlineButton(
+                  label: 'Audit & Documents',
+                  icon: Icons.description_outlined,
+                  onPressed: () => _showAccountDetailsModal(user),
+                ),
+                _outlineButton(
+                  label: 'Edit',
+                  icon: Icons.edit_outlined,
+                  onPressed: () => _showEditUserModal(user),
+                ),
+                if (!isApproved)
+                  _primaryButton(
+                    label: 'Approve',
+                    icon: Icons.check_circle_outline_rounded,
+                    color: AppTheme.success,
+                    onPressed: () async {
+                      final messenger = ScaffoldMessenger.of(context);
+                      try {
+                        await _authService.updateUserApproval(
+                          user.uid,
+                          'approved',
+                        );
+                        await _logAdminAction(
+                          'ACCOUNT_APPROVED',
+                          'Approved account for ${user.businessName}',
+                        );
+                        messenger.showSnackBar(
+                          SnackBar(
+                            content: Text('Approved ${user.businessName}!'),
+                            backgroundColor: AppTheme.success,
+                          ),
+                        );
+                      } catch (e) {
+                        messenger.showSnackBar(
+                          SnackBar(
+                            content: Text('Error approving user: $e'),
+                            backgroundColor: AppTheme.error,
+                          ),
+                        );
+                      }
+                    },
+                  ),
+                if (user.approvalStatus != 'rejected')
+                  _primaryButton(
+                    label: 'Reject / Block',
+                    icon: Icons.block_rounded,
+                    color: AppTheme.warning,
+                    onPressed: () => _showRejectionReasonDialog(user),
+                  ),
+              ],
+            ),
+            Container(
+              height: 3,
+              margin: const EdgeInsets.only(top: 13),
+              decoration: BoxDecoration(
+                color: accent.withValues(alpha: .65),
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _smallInfo(IconData icon, String value) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 14, color: AppTheme.textMuted),
+        const SizedBox(width: 5),
+        Text(
+          value.isEmpty ? 'Not provided' : value,
+          style: const TextStyle(
+            fontSize: 10.5,
+            color: _navy,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // TAB 2: RETURNS AND FRAUD
+  // ---------------------------------------------------------------------------
+
+  Widget _buildReturnsTab() {
+    final pending = _returnRequests
+        .where((r) => r.status == 'PENDING_INVESTIGATION')
+        .length;
+    final approved =
+        _returnRequests.where((r) => r.status == 'RETURN_APPROVED').length;
+
+    return Padding(
+      padding: const EdgeInsets.all(15),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _sectionHeading(
+            'Returns & Fraud Investigation',
+            'Review return requests and resolve supplier disputes.',
+            icon: Icons.assignment_return_rounded,
+          ),
+          Row(
+            children: [
+              Expanded(
+                child: _statCard(
+                  title: 'Total Requests',
+                  value: '${_returnRequests.length}',
+                  icon: Icons.receipt_long_rounded,
+                  color: _blue,
+                ),
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: _statCard(
+                  title: 'Pending',
+                  value: '$pending',
+                  icon: Icons.pending_actions_rounded,
+                  color: Colors.orange,
+                ),
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: _statCard(
+                  title: 'Approved',
+                  value: '$approved',
+                  icon: Icons.check_circle_rounded,
+                  color: AppTheme.success,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          const Text(
+            'Return Requests',
+            style: TextStyle(
+              color: _navy,
+              fontSize: 14,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          const SizedBox(height: 9),
+          Expanded(
+            child: _returnRequests.isEmpty
+                ? _emptyState(
+              'No return requests available.',
+              Icons.assignment_turned_in_outlined,
+            )
+                : ListView.builder(
+              itemCount: _returnRequests.length,
+              itemBuilder: (context, index) {
+                final req = _returnRequests[index];
+                return _returnCard(req, index);
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _returnCard(OrderReturnRequest req, int index) {
+    final isPending = req.status == 'PENDING_INVESTIGATION';
+    final isApproved = req.status == 'RETURN_APPROVED';
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: _pageCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  height: 39,
+                  width: 39,
+                  decoration: BoxDecoration(
+                    color: _blue.withValues(alpha: .09),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(
+                    Icons.assignment_return_rounded,
+                    color: _blue,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    req.requestId,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w900,
+                      color: _navy,
+                    ),
+                  ),
+                ),
+                _statusBadge(req.status),
+              ],
+            ),
+            const Divider(height: 23),
+            _smallInfo(Icons.shopping_bag_outlined, req.productName),
+            const SizedBox(height: 7),
+            _smallInfo(Icons.receipt_outlined, 'Order ID: ${req.orderId}'),
+            const SizedBox(height: 7),
+            _smallInfo(
+              Icons.person_outline_rounded,
+              '${req.requesterName} (${req.requesterRole})',
+            ),
+            const SizedBox(height: 7),
+            _smallInfo(
+              Icons.store_outlined,
+              'Supplier: ${req.targetSupplier}',
+            ),
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: _blue.withValues(alpha: .06),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'DISPUTE AMOUNT',
+                    style: TextStyle(
+                      fontSize: 9,
+                      color: AppTheme.textMuted,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    'Rs ${req.amount.toStringAsFixed(0)}',
+                    style: const TextStyle(
+                      color: _blue,
+                      fontSize: 19,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 9),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(11),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFF5F5),
+                borderRadius: BorderRadius.circular(11),
+                border: Border.all(color: const Color(0xFFFECACA)),
+              ),
+              child: Text(
+                'Reason: ${req.reason}',
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: Color(0xFFB91C1C),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            if (isPending) ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: _primaryButton(
+                      label: 'Approve +1 Demerit',
+                      icon: Icons.check_rounded,
+                      color: AppTheme.success,
+                      onPressed: () =>
+                          _approveReturnAndAwardDemerit(index),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _primaryButton(
+                      label: 'Reject Claim',
+                      icon: Icons.close_rounded,
+                      color: AppTheme.error,
+                      onPressed: () => _rejectReturnRequest(index),
+                    ),
+                  ),
+                ],
+              ),
+            ] else if (isApproved) ...[
+              const SizedBox(height: 9),
+              const Text(
+                'Return approved and demerit processing completed.',
+                style: TextStyle(
+                  fontSize: 10.5,
+                  color: AppTheme.success,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _approveReturnAndAwardDemerit(int index) async {
+    final req = _returnRequests[index];
+
+    setState(() {
+      req.status = 'RETURN_APPROVED';
+
+      final entityIndex = _entities.indexWhere(
+            (e) => e.name.toLowerCase() == req.targetSupplier.toLowerCase(),
+      );
+
+      if (entityIndex != -1) {
+        final ent = _entities[entityIndex];
+        ent.monthlyDemeritPoints += 1;
+
+        if (ent.monthlyDemeritPoints >= 5) {
+          ent.status = 'WARNING';
+        }
+      }
+    });
+
+    await _logAdminAction(
+      'RETURN_APPROVED',
+      'Approved Return ${req.requestId} (+1 Demerit to ${req.targetSupplier})',
+    );
+
+    try {
+      final snap = await FirebaseFirestore.instance
+          .collection('users')
+          .where('businessName', isEqualTo: req.targetSupplier)
+          .get();
+
+      for (final doc in snap.docs) {
+        await doc.reference.set(
+          {
+            'demeritPoints': FieldValue.increment(1),
+            'updatedAt': FieldValue.serverTimestamp(),
+          },
+          SetOptions(merge: true),
+        );
+      }
+    } catch (e) {
+      debugPrint('Demerit increment notice: $e');
+    }
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Approved Return ${req.requestId}! Awarded +1 Demerit Point to ${req.targetSupplier}.',
+          ),
+          backgroundColor: AppTheme.success,
+        ),
+      );
+    }
+  }
+
+  Future<void> _rejectReturnRequest(int index) async {
+    final req = _returnRequests[index];
+
+    setState(() => req.status = 'REJECTED');
+
+    await _logAdminAction(
+      'RETURN_REJECTED',
+      'Rejected return claim ${req.requestId}',
+    );
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Rejected return dispute ${req.requestId}.'),
+          backgroundColor: AppTheme.error,
+        ),
+      );
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // TAB 3: DEMERITS AND BANS
+  // ---------------------------------------------------------------------------
+
+  Widget _buildDemeritsTab() {
+    final banned = _entities.where((e) => e.status == 'BANNED').length;
+    final eligible = _entities.where((e) => e.isBanEligible).length;
+
+    return Padding(
+      padding: const EdgeInsets.all(15),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _sectionHeading(
+            'Demerit Points & Business Bans',
+            'Monitor supplier performance and enforce platform policies.',
+            icon: Icons.gavel_rounded,
+          ),
+          Row(
+            children: [
+              Expanded(
+                child: _statCard(
+                  title: 'Businesses',
+                  value: '${_entities.length}',
+                  icon: Icons.store_rounded,
+                  color: _blue,
+                ),
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: _statCard(
+                  title: 'Ban Eligible',
+                  value: '$eligible',
+                  icon: Icons.warning_rounded,
+                  color: AppTheme.warning,
+                ),
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: _statCard(
+                  title: 'Banned',
+                  value: '$banned',
+                  icon: Icons.block_rounded,
+                  color: AppTheme.error,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          const Text(
+            'Business Performance',
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w900,
+              color: _navy,
+            ),
+          ),
+          const SizedBox(height: 9),
+          Expanded(
+            child: _entities.isEmpty
+                ? _emptyState(
+              'No business entities found.',
+              Icons.store_outlined,
+            )
+                : ListView.builder(
+              itemCount: _entities.length,
+              itemBuilder: (context, index) {
+                return _entityCard(_entities[index], index);
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _entityCard(BusinessEntity ent, int index) {
+    final isBanned = ent.status == 'BANNED';
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: _pageCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  height: 43,
+                  width: 43,
+                  decoration: BoxDecoration(
+                    color: _blue.withValues(alpha: .09),
+                    borderRadius: BorderRadius.circular(13),
+                  ),
+                  child: const Icon(
+                    Icons.storefront_rounded,
+                    color: _blue,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        ent.name,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w900,
+                          color: _navy,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        '${ent.role.displayName} • ${ent.email}',
+                        style: const TextStyle(
+                          fontSize: 10,
+                          color: AppTheme.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                _statusBadge(
+                  isBanned
+                      ? 'BANNED'
+                      : ent.isBanEligible
+                      ? 'WARNING'
+                      : 'ACTIVE',
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: _metricBox(
+                    title: 'DEMERIT POINTS',
+                    value: '${ent.monthlyDemeritPoints}',
+                    limit: '5 = Ban',
+                    color: AppTheme.warning,
+                    icon: Icons.warning_amber_rounded,
+                  ),
+                ),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: _metricBox(
+                    title: 'CONSECUTIVE REFUSALS',
+                    value: '${ent.consecutiveRefusals}',
+                    limit: '3 = Ban',
+                    color: AppTheme.error,
+                    icon: Icons.cancel_outlined,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (!isBanned)
+              SizedBox(
+                width: double.infinity,
+                child: _primaryButton(
+                  label: 'BAN BUSINESS ENTITY',
+                  icon: Icons.block_rounded,
+                  color: AppTheme.error,
+                  onPressed: () => _confirmBanBusiness(index),
+                ),
+              )
+            else
+              const Text(
+                'This business has been banned from StockLink.',
+                style: TextStyle(
+                  color: AppTheme.error,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _metricBox({
+    required String title,
+    required String value,
+    required String limit,
+    required Color color,
+    required IconData icon,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: .07),
+        borderRadius: BorderRadius.circular(13),
+        border: Border.all(color: color.withValues(alpha: .2)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: color, size: 18),
+          const SizedBox(height: 8),
+          Text(
+            title,
+            style: TextStyle(
+              fontSize: 8.5,
+              color: color,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 21,
+              fontWeight: FontWeight.w900,
+              color: _navy,
+            ),
+          ),
+          Text(
+            limit,
+            style: const TextStyle(
+              fontSize: 9,
+              color: AppTheme.textMuted,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _confirmBanBusiness(int index) async {
+    final entity = _entities[index];
+
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Ban Business Entity?'),
+        content: Text(
+          'Are you sure you want to ban ${entity.name} from StockLink?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.error,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Confirm Ban'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm == true) {
+      await _banBusinessEntity(index);
+    }
+  }
+
+  Future<void> _banBusinessEntity(int index) async {
+    final ent = _entities[index];
+
+    setState(() => ent.status = 'BANNED');
+
+    await _logAdminAction(
+      'BUSINESS_BANNED',
+      'Banned business entity ${ent.name}',
+    );
+
+    try {
+      final snap = await FirebaseFirestore.instance
+          .collection('users')
+          .where('businessName', isEqualTo: ent.name)
+          .get();
+
+      for (final doc in snap.docs) {
+        await doc.reference.update({
+          'approvalStatus': 'blocked',
+          'rejectionReason':
+          'Banned by Admin for policy violation / excessive demerits.',
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      }
+    } catch (e) {
+      debugPrint('Ban entity notice: $e');
+    }
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('BANNED ${ent.name} from StockLink platform!'),
+          backgroundColor: AppTheme.error,
+        ),
+      );
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // TAB 4: FLEET TRACKING
+  // ---------------------------------------------------------------------------
+
+  Widget _buildFleetTrackingTab() {
+    return Padding(
+      padding: const EdgeInsets.all(15),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _sectionHeading(
+            'Live Fleet Tracking',
+            'Monitor delivery operations and manage driver penalties.',
+            icon: Icons.local_shipping_rounded,
+          ),
+          _pageCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  height: 170,
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [
+                        Color(0xFF173D69),
+                        Color(0xFF246BFD),
+                      ],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Stack(
+                    children: [
+                      Positioned(
+                        right: 15,
+                        bottom: -20,
+                        child: Icon(
+                          Icons.route_rounded,
+                          size: 160,
+                          color: Colors.white.withValues(alpha: .09),
+                        ),
+                      ),
+                      const Padding(
+                        padding: EdgeInsets.all(18),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.location_on_rounded,
+                              color: Colors.white,
+                              size: 29,
+                            ),
+                            SizedBox(height: 10),
+                            Text(
+                              'Fleet Operations Center',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 19,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                            SizedBox(height: 5),
+                            Text(
+                              'Delivery monitoring and driver performance',
+                              style: TextStyle(
+                                color: Colors.white70,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  'GPS Tracking Overview',
+                  style: TextStyle(
+                    color: _navy,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Monitor active delivery trucks in real-time across Islamabad, Lahore, and Karachi. Issue demerit penalties or salary deductions for late deliveries.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.5,
+                    color: AppTheme.textMuted,
+                  ),
+                ),
+                const SizedBox(height: 15),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _metricBox(
+                        title: 'MONITORED CITIES',
+                        value: '03',
+                        limit: 'Islamabad • Lahore • Karachi',
+                        color: _blue,
+                        icon: Icons.location_city_rounded,
+                      ),
+                    ),
+                    const SizedBox(width: 9),
+                    Expanded(
+                      child: _metricBox(
+                        title: 'DELAYED DELIVERY',
+                        value: '01',
+                        limit: 'Requires attention',
+                        color: AppTheme.warning,
+                        icon: Icons.timer_off_rounded,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          _pageCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const CircleAvatar(
+                      radius: 23,
+                      backgroundColor: Color(0xFFEFF6FF),
+                      child: Icon(
+                        Icons.person_rounded,
+                        color: _blue,
+                      ),
+                    ),
+                    const SizedBox(width: 11),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Kamran Khan',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w900,
+                              fontSize: 14,
+                              color: _navy,
+                            ),
+                          ),
+                          Text(
+                            'Driver • Isuzu 3-Ton Truck',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              color: AppTheme.textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    _statusBadge('WARNING'),
+                  ],
+                ),
+                const Divider(height: 23),
+                _smallInfo(
+                  Icons.route_rounded,
+                  'Route #402 • Islamabad → Rawalpindi',
+                ),
+                const SizedBox(height: 9),
+                _smallInfo(
+                  Icons.timer_rounded,
+                  'Delayed by 45 minutes',
+                ),
+                const SizedBox(height: 13),
+                SizedBox(
+                  width: double.infinity,
+                  child: _primaryButton(
+                    label: 'ISSUE LATE DELIVERY PENALTY',
+                    icon: Icons.gavel_rounded,
+                    color: AppTheme.error,
+                    onPressed: _confirmDriverPenalty,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          _pageCard(
+            child: const Row(
+              children: [
+                Icon(Icons.info_outline_rounded, color: _blue),
+                SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'GPS positions and driver details shown here are demonstration data. Connect a live tracking provider to display real vehicle locations.',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      height: 1.4,
+                      color: AppTheme.textMuted,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _confirmDriverPenalty() async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Issue Driver Penalty?'),
+        content: const Text(
+          'Issue a late delivery penalty and salary deduction to driver Kamran Khan?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.error,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Issue Penalty'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm == true) {
+      _issueLateDeliveryPenalty();
+    }
+  }
+
+  void _issueLateDeliveryPenalty() {
+    _logAdminAction(
+      'DRIVER_PENALTY',
+      'Issued late delivery penalty & salary cut to driver Kamran Khan',
+    );
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Issued Late Delivery Penalty! +1 Demerit Point & Salary Cut applied to driver Kamran Khan.',
+        ),
+        backgroundColor: AppTheme.error,
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // TAB 5: AUDIT LOGS
+  // ---------------------------------------------------------------------------
+
+  Widget _buildAuditLogsTab() {
+    return Padding(
+      padding: const EdgeInsets.all(15),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _sectionHeading(
+            'Administrative Audit Logs',
+            'Review platform actions and administrator activity.',
+            icon: Icons.shield_rounded,
+          ),
+          _pageCard(
+            child: const Row(
+              children: [
+                Icon(
+                  Icons.security_rounded,
+                  color: _blue,
+                  size: 30,
+                ),
+                SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'System Activity Monitor',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w900,
+                          color: _navy,
+                        ),
+                      ),
+                      SizedBox(height: 4),
+                      Text(
+                        'Track approvals, rejections, bans, dispute resolutions and policy enforcement.',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          height: 1.4,
+                          color: AppTheme.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 13),
+          Row(
+            children: [
+              const Text(
+                'Recent Activity',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w900,
+                  color: _navy,
+                ),
+              ),
+              const Spacer(),
+              _statusBadge('LIVE LOGS'),
+            ],
+          ),
+          const SizedBox(height: 9),
+          Expanded(
+            child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+              stream: FirebaseFirestore.instance
+                  .collection('audit_logs')
+                  .orderBy('createdAt', descending: true)
+                  .snapshots(),
+              builder: (context, snapshot) {
+                final firestoreLogs = snapshot.data?.docs.map((doc) {
+                  final data = doc.data();
+
+                  return {
+                    'action': data['action'] as String? ?? 'LOG',
+                    'details': data['details'] as String? ?? '',
+                    'admin': data['admin'] as String? ?? 'Admin System',
+                    'timestamp':
+                    (data['createdAt'] as Timestamp?)?.toDate() ??
+                        DateTime.now(),
+                  };
+                }).toList() ??
+                    [];
+
+                final combinedLogs = [
+                  ...firestoreLogs,
+                  ..._auditLogs,
+                ];
+
+                if (combinedLogs.isEmpty) {
+                  return _emptyState(
+                    'No audit logs recorded yet.',
+                    Icons.receipt_long_outlined,
+                  );
+                }
+
+                return ListView.builder(
+                  itemCount: combinedLogs.length,
+                  itemBuilder: (context, index) {
+                    final log = combinedLogs[index];
+                    return _auditLogCard(log);
+                  },
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _auditLogCard(Map<String, dynamic> log) {
+    final action = log['action'] as String;
+    final isApproval = action.contains('APPROVED');
+    final isRejection = action.contains('REJECTED') ||
+        action.contains('BANNED') ||
+        action.contains('DELETED');
+
+    final color = isApproval
+        ? AppTheme.success
+        : isRejection
+        ? AppTheme.error
+        : _blue;
+
+    final icon = isApproval
+        ? Icons.check_circle_outline_rounded
+        : isRejection
+        ? Icons.block_rounded
+        : Icons.info_outline_rounded;
+
+    final timestamp = log['timestamp'] as DateTime;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: _pageCard(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              height: 42,
+              width: 42,
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: .09),
+                borderRadius: BorderRadius.circular(13),
+              ),
+              child: Icon(icon, color: color, size: 21),
+            ),
+            const SizedBox(width: 11),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 5,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        action,
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w900,
+                          color: color,
+                        ),
+                      ),
+                      Text(
+                        'By: ${log['admin']}',
+                        style: const TextStyle(
+                          fontSize: 9.5,
+                          color: AppTheme.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    log['details'] as String,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 12,
+                      color: _navy,
+                      height: 1.4,
+                    ),
+                  ),
+                  const SizedBox(height: 7),
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.schedule_rounded,
+                        size: 12,
+                        color: AppTheme.textMuted,
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        Formatters.date(timestamp),
+                        style: const TextStyle(
+                          fontSize: 9.5,
+                          color: AppTheme.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

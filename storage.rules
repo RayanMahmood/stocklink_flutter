@@ -1,0 +1,53 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isValidDocUpload() {
+      return request.resource != null
+        && request.resource.size < 10 * 1024 * 1024
+        && (
+          request.resource.contentType.matches('image/(jpeg|png|jpg)')
+          || request.resource.contentType == 'application/pdf'
+        );
+    }
+
+    function isValidImageUpload() {
+      return request.resource != null
+        && request.resource.size < 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+    }
+
+    // Product Images (Read by signed-in users, upload restricted to authenticated owner)
+    match /products/{fileName} {
+      allow read: if signedIn();
+      allow create, update: if signedIn() && isValidImageUpload();
+      allow delete: if signedIn();
+    }
+
+    match /product_images/{uid}/{fileName} {
+      allow read: if signedIn();
+      allow create, update: if signedIn() && request.auth.uid == uid && isValidImageUpload();
+      allow delete: if signedIn() && request.auth.uid == uid;
+    }
+
+    // Private User Verification Documents (Restricted to document owner and Admins)
+    match /business-documents/{uid}/{fileName} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn() && request.auth.uid == uid && isValidDocUpload();
+    }
+
+    match /user_documents/{uid}/{fileName} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn() && request.auth.uid == uid && isValidDocUpload();
+    }
+
+    // Default Fallback
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

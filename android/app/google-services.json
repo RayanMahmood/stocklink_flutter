@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "610607954643",
+    "project_id": "stocklinker-f0219",
+    "storage_bucket": "stocklinker-f0219.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:610607954643:android:784bcff89524321cfc7226",
+        "android_client_info": {
+          "package_name": "com.example.stocklink_flutter_starter"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCRS1Pp0Xi4I3zPoi13iRCe73MvY1x3rbw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

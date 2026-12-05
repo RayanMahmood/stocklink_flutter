@@ -1,0 +1,198 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =======================================================
+    // HELPER FUNCTIONS
+    // =======================================================
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isSelf(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function getUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isApprovedSeller() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && getUserData().approvalStatus == 'approved'
+        && (getUserData().role in ['company', 'wholesaler']);
+    }
+
+    // Secure Admin Verification (Supports custom claims, admin doc, role == 'admin', and fallback email)
+    function isAdmin() {
+      return signedIn() && (
+        request.auth.token.admin == true
+        || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        || (exists(/databases/$(database)/documents/users/$(request.auth.uid))
+            && getUserData().role == 'admin')
+        || request.auth.token.email == 'admin@stocklink.com'
+      );
+    }
+
+    function isTransporterApproved(transporterId, deliveryCity) {
+      let tData = get(/databases/$(database)/documents/users/$(transporterId)).data;
+      return exists(/databases/$(database)/documents/users/$(transporterId))
+        && tData.role == 'transporter'
+        && tData.approvalStatus == 'approved'
+        && tData.city == deliveryCity;
+    }
+
+    // =======================================================
+    // 1. USERS COLLECTION
+    // =======================================================
+    match /users/{uid} {
+      allow read: if signedIn();
+
+      // CREATION: MUST START WITH 'pending' STATUS. USERS CANNOT SELF-APPROVE!
+      allow create: if isSelf(uid)
+        && request.resource.data.role in ['company', 'wholesaler', 'shopkeeper', 'transporter']
+        && request.resource.data.role != 'admin'
+        && request.resource.data.approvalStatus == 'pending';
+
+      // UPDATE PROTECTION: Users CANNOT change their own role or approvalStatus! Only Admin can.
+      allow update: if isAdmin() || (
+        isSelf(uid)
+          && request.resource.data.role == resource.data.role
+          && request.resource.data.approvalStatus == resource.data.approvalStatus
+          && (!('rejectionReason' in request.resource.data) || request.resource.data.rejectionReason == resource.data.rejectionReason)
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    // Immutable Root Admins Collection (Managed only via Admin SDK / Console)
+    match /admins/{uid} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
+    // =======================================================
+    // 2. USER PRIVATE CARTS
+    // =======================================================
+    match /carts/{uid}/items/{itemId} {
+      allow read, write: if isSelf(uid) || isAdmin();
+    }
+
+    // =======================================================
+    // 3. PRODUCTS COLLECTION — STRICT SELLER OWNERSHIP & ROBUST STOCK REDUCTION
+    // =======================================================
+    match /products/{productId} {
+      allow read: if signedIn();
+
+      // Only approved sellers or admin can create products
+      allow create: if isAdmin() || (
+        isApprovedSeller()
+        && request.resource.data.sellerId == request.auth.uid
+      );
+
+      // UPDATE RULE:
+      // 1. Seller Owner or Admin can update any product field.
+      // 2. Non-seller buyers can update ONLY stock, stockCount, lastOrderId, and updatedAt IF:
+      //    - Stock is >= 0 and lastOrderId is present.
+      allow update: if isAdmin() || (
+        signedIn() && (
+          (resource.data.sellerId == request.auth.uid && request.resource.data.sellerId == request.auth.uid)
+          ||
+          (
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stock', 'stockCount', 'lastOrderId', 'updatedAt'])
+            && request.resource.data.stock >= 0
+            && request.resource.data.lastOrderId != ''
+          )
+        )
+      );
+
+      allow delete: if isAdmin() || (
+        signedIn()
+        && resource.data.sellerId == request.auth.uid
+      );
+
+      // Immutable Append-Only Inventory Audit Logs
+      match /inventory_logs/{logId} {
+        allow read: if signedIn() && (
+          isAdmin() || get(/databases/$(database)/documents/products/$(productId)).data.sellerId == request.auth.uid
+        );
+        allow create: if signedIn() && request.resource.data.productId == productId;
+        allow update, delete: if false; // Impossible to edit or delete history
+      }
+    }
+
+    // =======================================================
+    // 4. ORDERS COLLECTION & FIELD-LEVEL SECURITY RULES
+    // =======================================================
+    match /orders/{orderId} {
+      allow read: if signedIn();
+
+      // CREATION: Buyer sets self as buyerId, initial status 'pending', transporterId empty
+      allow create: if signedIn() && (
+        (request.resource.data.buyerId == request.auth.uid
+          && request.resource.data.status == 'pending'
+          && request.resource.data.subtotal > 0
+          && request.resource.data.total == request.resource.data.subtotal + request.resource.data.deliveryCharge
+          && request.resource.data.transporterId == '')
+        || isAdmin()
+      );
+
+      // FIELD-LEVEL UPDATE PERMISSIONS & STATUS TRANSITIONS
+      allow update: if signedIn() && (
+        isAdmin() || (
+          // BUYER: Can ONLY cancel pending orders (cannot change items, prices, sellerId, or buyerId)
+          (resource.data.buyerId == request.auth.uid
+            && request.resource.data.status == 'cancelled'
+            && resource.data.status == 'pending'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']))
+          ||
+          // SELLER: Can update status (pending -> confirmed/rejected -> dispatched -> delivered) & assign transporter
+          (resource.data.sellerId == request.auth.uid
+            && request.resource.data.buyerId == resource.data.buyerId
+            && request.resource.data.items == resource.data.items
+            && request.resource.data.subtotal == resource.data.subtotal
+            && request.resource.data.total == resource.data.total)
+          ||
+          // TRANSPORTER: Can update delivery status on assigned orders
+          (resource.data.transporterId == request.auth.uid
+            && request.resource.data.buyerId == resource.data.buyerId
+            && request.resource.data.sellerId == resource.data.sellerId
+            && request.resource.data.items == resource.data.items
+            && request.resource.data.subtotal == resource.data.subtotal
+            && request.resource.data.total == resource.data.total)
+        )
+      );
+
+      allow delete: if isAdmin();
+
+      // TRANSPORTER QUOTES SUBCOLLECTION
+      match /delivery_quotes/{quoteId} {
+        allow read: if signedIn();
+
+        // Quote Creation: Only approved transporters in order.deliveryCity, quoteAmount > 0
+        allow create: if signedIn()
+          && isTransporterApproved(request.auth.uid, get(/databases/$(database)/documents/orders/$(orderId)).data.deliveryCity)
+          && request.resource.data.transporterId == request.auth.uid
+          && request.resource.data.quoteAmount > 0
+          && request.resource.data.status == 'pending';
+
+        // Quote Update/Delete: Only quote owner when pending (cannot modify after acceptance!)
+        allow update, delete: if signedIn() && (
+          isAdmin()
+          || (resource.data.transporterId == request.auth.uid && resource.data.status == 'pending')
+        );
+      }
+    }
+
+    // SYSTEM AUDIT LOGS
+    match /audit_logs/{logId} {
+      allow read, write: if signedIn();
+    }
+
+    // Default Fallback
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

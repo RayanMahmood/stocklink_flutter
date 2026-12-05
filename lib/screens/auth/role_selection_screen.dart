@@ -1,0 +1,246 @@
+import 'package:flutter/material.dart';
+import '../../theme/app_theme.dart';
+
+class RoleSelectionScreen extends StatefulWidget {
+  final Function(String role)? onRoleSelected;
+  final VoidCallback? onBack;
+
+  const RoleSelectionScreen({
+    super.key,
+    this.onRoleSelected,
+    this.onBack,
+  });
+
+  @override
+  State<RoleSelectionScreen> createState() => _RoleSelectionScreenState();
+}
+
+class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
+  String _selectedRole = 'shopkeeper';
+
+  final List<Map<String, dynamic>> _roles = [
+    {
+      'id': 'company',
+      'title': 'Company',
+      'subtitle': '(Manufacturer)',
+      'icon': Icons.factory_rounded,
+      'color': const Color(0xFFEFF6FF),
+      'iconColor': AppTheme.blue,
+    },
+    {
+      'id': 'wholesaler',
+      'title': 'Wholesaler',
+      'subtitle': 'Buy in bulk & resell',
+      'icon': Icons.inventory_2_rounded,
+      'color': const Color(0xFFF0FDF4),
+      'iconColor': AppTheme.teal,
+    },
+    {
+      'id': 'shopkeeper',
+      'title': 'Shopkeeper',
+      'subtitle': '(Retailer)',
+      'icon': Icons.storefront_rounded,
+      'color': const Color(0xFFFFF7ED),
+      'iconColor': Colors.orange,
+    },
+    {
+      'id': 'transporter',
+      'title': 'Transporter',
+      'subtitle': 'Deliver orders & cargo',
+      'icon': Icons.local_shipping_rounded,
+      'color': const Color(0xFFEFF6FF),
+      'iconColor': AppTheme.blueDark,
+    },
+    {
+      'id': 'admin',
+      'title': 'Administrator',
+      'subtitle': 'Manage platform & users',
+      'icon': Icons.admin_panel_settings_rounded,
+      'color': const Color(0xFFFAF5FF),
+      'iconColor': AppTheme.purple,
+    },
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.white,
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 16.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Back Button
+              Align(
+                alignment: Alignment.centerLeft,
+                child: IconButton(
+                  icon: const Icon(Icons.arrow_back_ios_rounded, color: AppTheme.navy, size: 20),
+                  onPressed: widget.onBack ?? () => Navigator.pop(context),
+                ),
+              ),
+              const SizedBox(height: 10),
+
+              // Team Illustration header representation
+              Center(
+                child: Container(
+                  height: 110,
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF1F5F9),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: const Center(
+                    child: Icon(Icons.supervised_user_circle_rounded, size: 72, color: AppTheme.blue),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 24),
+
+              // Titles
+              const Text(
+                'Choose Your Role',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 26,
+                  fontWeight: FontWeight.w900,
+                  color: AppTheme.navy,
+                  letterSpacing: -0.5,
+                ),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Continue as:',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: AppTheme.textMuted,
+                ),
+              ),
+              const SizedBox(height: 24),
+
+              // Role Cards List
+              ..._roles.map((roleInfo) {
+                final id = roleInfo['id'] as String;
+                final isSelected = _selectedRole == id;
+
+                return GestureDetector(
+                  onTap: () => setState(() => _selectedRole = id),
+                  child: Container(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(
+                        color: isSelected ? AppTheme.blue : AppTheme.border,
+                        width: isSelected ? 2.5 : 1,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: isSelected ? AppTheme.blue.withValues(alpha: 0.15) : Colors.black.withValues(alpha: 0.03),
+                          blurRadius: 10,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 48,
+                          height: 48,
+                          decoration: BoxDecoration(
+                            color: roleInfo['color'] as Color,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Center(
+                            child: Icon(
+                              roleInfo['icon'] as IconData,
+                              color: roleInfo['iconColor'] as Color,
+                              size: 24,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                roleInfo['title'] as String,
+                                style: const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w900,
+                                  color: AppTheme.navy,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                roleInfo['subtitle'] as String,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: AppTheme.textMuted,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Container(
+                          width: 24,
+                          height: 24,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: isSelected ? AppTheme.blue : Colors.transparent,
+                            border: Border.all(
+                              color: isSelected ? AppTheme.blue : AppTheme.border,
+                              width: 2,
+                            ),
+                          ),
+                          child: isSelected
+                              ? const Icon(Icons.check_rounded, size: 16, color: Colors.white)
+                              : null,
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }),
+              const SizedBox(height: 20),
+
+              // Continue Button
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppTheme.blue,
+                  minimumSize: const Size.fromHeight(54),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  elevation: 2,
+                  shadowColor: AppTheme.blue.withValues(alpha: 0.4),
+                ),
+                onPressed: () {
+                  if (widget.onRoleSelected != null) {
+                    widget.onRoleSelected!(_selectedRole);
+                  } else {
+                    Navigator.pop(context, _selectedRole);
+                  }
+                },
+                child: const Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      'Continue',
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: Colors.white),
+                    ),
+                    SizedBox(width: 8),
+                    Icon(Icons.arrow_forward_rounded, size: 18, color: Colors.white),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

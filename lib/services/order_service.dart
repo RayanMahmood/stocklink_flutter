@@ -1,0 +1,362 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
+import 'package:uuid/uuid.dart';
+import '../models/app_user.dart';
+import '../models/cart_item.dart';
+import '../models/market_order.dart';
+
+class OrderService {
+  OrderService({FirebaseFirestore? firestore})
+      : _db = firestore ?? FirebaseFirestore.instance;
+
+  final FirebaseFirestore _db;
+  final _uuid = const Uuid();
+
+  /// Query approved transporters from Firestore in the specified delivery city.
+  Future<List<AppUser>> getEligibleTransporters(String city) async {
+    final normalizedCity = city.trim().toLowerCase();
+    final snapshot = await _db
+        .collection('users')
+        .where('role', isEqualTo: 'transporter')
+        .where('approvalStatus', isEqualTo: 'approved')
+        .get();
+
+    final transporters = snapshot.docs
+        .map((doc) => AppUser.fromMap(doc.id, doc.data()))
+        .where((u) => u.city.trim().toLowerCase() == normalizedCity)
+        .toList();
+
+    return transporters;
+  }
+
+  /// Assign a transporter to an order with city matching validation.
+  Future<void> assignTransporterToOrder({
+    required String orderId,
+    required AppUser transporter,
+    required String deliveryCity,
+  }) async {
+    if (transporter.city.trim().toLowerCase() !=
+        deliveryCity.trim().toLowerCase()) {
+      throw Exception(
+        'Transporter city (${transporter.city}) does not match delivery city ($deliveryCity).',
+      );
+    }
+
+    final docRef = _db.collection('orders').doc(orderId);
+    await docRef.update({
+      'transporterId': transporter.uid,
+      'transporterName': transporter.displayName,
+      'transporterCity': transporter.city,
+      'assignedAt': FieldValue.serverTimestamp(),
+      'status': 'dispatched',
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  /// Automatically find and assign an approved city-matched transporter to an order upon confirmation.
+  Future<AppUser?> autoAssignCityTransporter(String orderId, String deliveryCity) async {
+    final eligible = await getEligibleTransporters(deliveryCity);
+    if (eligible.isEmpty) return null;
+
+    final transporter = eligible.first;
+    await assignTransporterToOrder(
+      orderId: orderId,
+      transporter: transporter,
+      deliveryCity: deliveryCity,
+    );
+    return transporter;
+  }
+
+  /// Create an order for a list of items from a single seller with robust error logging.
+  Future<String> createOrder({
+    AppUser? buyer,
+    String? buyerId,
+    required String sellerId,
+    String sellerName = 'Seller',
+    required List<CartItem> items,
+    required String fulfillment,
+    required double deliveryCharge,
+    String deliveryAddress = '',
+    String deliveryCity = 'Islamabad',
+  }) async {
+    if (items.isEmpty) throw StateError('Your cart is empty.');
+    for (final item in items) {
+      if (item.quantity < item.product.minimumQuantity) {
+        throw StateError(
+          '${item.product.name} minimum quantity is ${item.product.minimumQuantity}.',
+        );
+      }
+      if (item.quantity > item.product.stock) {
+        throw StateError('Not enough stock for ${item.product.name}. Available: ${item.product.stock}');
+      }
+    }
+
+    try {
+      final authUser = FirebaseAuth.instance.currentUser;
+      if (authUser == null) {
+        throw Exception('Please sign in before placing an order.');
+      }
+
+      final effectiveBuyerId = authUser.uid;
+      final effectiveBuyerName =
+          buyer?.displayName ?? authUser.displayName ?? 'Buyer';
+      final effectiveBuyerPhone = buyer?.phone ?? '';
+      final effectiveBuyerBusiness = buyer?.businessName ?? '';
+
+      final orderId = _uuid.v4();
+      final itemsSubtotal =
+          items.fold<double>(0, (totalSum, item) => totalSum + item.subtotal);
+      final total = itemsSubtotal + deliveryCharge;
+
+      // 1. Create order document in Firestore
+      final orderRef = _db.collection('orders').doc(orderId);
+      await orderRef.set({
+        'buyerId': effectiveBuyerId,
+        'buyerName': effectiveBuyerName,
+        'buyerPhone': effectiveBuyerPhone,
+        'buyerBusinessName': effectiveBuyerBusiness,
+        'sellerId': sellerId,
+        'sellerName': sellerName.isNotEmpty ? sellerName : 'Seller',
+        'items': items
+            .map((item) => {
+                  'productId': item.product.id,
+                  'name': item.product.name,
+                  'unitPrice': item.product.price,
+                  'quantity': item.quantity,
+                  'subtotal': item.subtotal,
+                  'unit': item.product.unit,
+                })
+            .toList(),
+        'subtotal': itemsSubtotal,
+        'deliveryCharge': deliveryCharge,
+        'total': total,
+        'fulfillment': fulfillment,
+        'transporterId': '',
+        'deliveryAddress': deliveryAddress.trim(),
+        'deliveryCity':
+            deliveryCity.trim().isEmpty ? 'Islamabad' : deliveryCity.trim(),
+        'status': 'pending',
+        'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
+      // 2. Reduce product stock in database safely
+      for (final item in items) {
+        try {
+          final productRef = _db.collection('products').doc(item.product.id);
+          final newStock = (item.product.stock - item.quantity).clamp(0, 999999);
+          await productRef.update({
+            'stock': newStock,
+            'stockCount': newStock,
+            'lastOrderId': orderId,
+            'updatedAt': FieldValue.serverTimestamp(),
+          });
+        } catch (e) {
+          debugPrint('Stock update notice for item ${item.product.id}: $e');
+        }
+      }
+
+      return orderId;
+    } on FirebaseException catch (e, stackTrace) {
+      debugPrint('FIREBASE ERROR CODE: ${e.code}');
+      debugPrint('FIREBASE ERROR MESSAGE: ${e.message}');
+      debugPrint('FIREBASE ERROR STACK: $stackTrace');
+      throw Exception('Firebase [${e.code}]: ${e.message ?? e.toString()}');
+    } catch (e, stackTrace) {
+      String errCode = '';
+      String errMsg = '';
+      try {
+        errCode = (e as dynamic).code?.toString() ?? '';
+        errMsg = (e as dynamic).message?.toString() ?? '';
+      } catch (_) {}
+
+      debugPrint('ORDER PLACEMENT ERROR TYPE: ${e.runtimeType}');
+      debugPrint('ORDER PLACEMENT ERROR CODE: $errCode');
+      debugPrint('ORDER PLACEMENT ERROR MESSAGE: $errMsg');
+      debugPrint('ORDER PLACEMENT ERROR RAW: $e');
+      debugPrint('ORDER PLACEMENT STACK: $stackTrace');
+      rethrow;
+    }
+  }
+
+  /// Create orders for cart items, grouping by seller automatically if multi-seller.
+  Future<List<String>> createOrdersForCart({
+    required AppUser buyer,
+    required List<CartItem> items,
+    required String fulfillment,
+    required double deliveryChargePerOrder,
+    String deliveryAddress = '',
+    String deliveryCity = 'Islamabad',
+  }) async {
+    if (items.isEmpty) throw StateError('Your cart is empty.');
+
+    // Group items by sellerId
+    final sellerMap = <String, List<CartItem>>{};
+    final sellerNameMap = <String, String>{};
+
+    for (final item in items) {
+      final sId = item.product.sellerId;
+      sellerMap.putIfAbsent(sId, () => []).add(item);
+      sellerNameMap[sId] = item.product.sellerName;
+    }
+
+    final createdOrderIds = <String>[];
+
+    for (final entry in sellerMap.entries) {
+      final sellerId = entry.key;
+      final sellerItems = entry.value;
+      final sellerName = sellerNameMap[sellerId] ?? 'Seller';
+
+      final orderId = await createOrder(
+        buyer: buyer,
+        sellerId: sellerId,
+        sellerName: sellerName,
+        items: sellerItems,
+        fulfillment: fulfillment,
+        deliveryCharge:
+            fulfillment == 'delivery' ? deliveryChargePerOrder : 0.0,
+        deliveryAddress: deliveryAddress,
+        deliveryCity: deliveryCity,
+      );
+      createdOrderIds.add(orderId);
+    }
+
+    return createdOrderIds;
+  }
+
+  /// Watch orders relevant to a specific user based on their role.
+  Stream<List<MarketOrder>> watchOrdersForUser(AppUser user) {
+    Query<Map<String, dynamic>> query = _db.collection('orders');
+
+    if (user.role == 'admin') {
+      // Admin sees all orders
+    } else if (user.role == 'transporter') {
+      // Transporters see delivery orders or orders assigned to them in their city
+      query = query.where('fulfillment', isEqualTo: 'delivery');
+    } else if (user.role == 'company' || user.role == 'wholesaler') {
+      // Sellers see orders where sellerId is their UID
+      query = query.where('sellerId', isEqualTo: user.uid);
+    } else {
+      // Shopkeepers / buyers see orders where buyerId is their UID
+      query = query.where('buyerId', isEqualTo: user.uid);
+    }
+
+    return query.snapshots().map((snapshot) {
+      final orders = snapshot.docs
+          .map((doc) => MarketOrder.fromMap(doc.id, doc.data()))
+          .toList();
+      orders.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      return orders;
+    });
+  }
+
+  /// Watch purchase orders specifically for wholesaler/company when buying from others.
+  Stream<List<MarketOrder>> watchPurchaseOrders(String buyerId) {
+    return _db
+        .collection('orders')
+        .where('buyerId', isEqualTo: buyerId)
+        .snapshots()
+        .map((snapshot) {
+      final orders = snapshot.docs
+          .map((doc) => MarketOrder.fromMap(doc.id, doc.data()))
+          .toList();
+      orders.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      return orders;
+    });
+  }
+
+  /// Delete/remove an order permanently from Firestore.
+  Future<void> deleteOrder(String orderId) async {
+    final docRef = _db.collection('orders').doc(orderId);
+    await docRef.delete();
+  }
+
+  /// Update the status of an order using an atomic transaction.
+  Future<void> updateOrderStatus(
+    String orderId,
+    String newStatus, {
+    String? transporterId,
+  }) async {
+    final docRef = _db.collection('orders').doc(orderId);
+
+    await _db.runTransaction((transaction) async {
+      // 1. READ PHASE (Strictly all reads before writes)
+      final doc = await transaction.get(docRef);
+      if (!doc.exists) {
+        throw Exception('Order $orderId not found.');
+      }
+
+      final data = doc.data()!;
+      final currentStatus = data['status'] as String? ?? 'pending';
+
+      final isRestorationStatus = (newStatus == 'cancelled' || newStatus == 'rejected') &&
+          currentStatus != 'cancelled' &&
+          currentStatus != 'rejected';
+
+      final items = (data['items'] as List<dynamic>? ?? [])
+          .whereType<Map<String, dynamic>>()
+          .toList();
+
+      final productDataMap = <String, Map<String, dynamic>>{};
+
+      if (isRestorationStatus) {
+        for (final item in items) {
+          final productId = item['productId'] as String?;
+          if (productId != null && productId.isNotEmpty) {
+            final productRef = _db.collection('products').doc(productId);
+            final productDoc = await transaction.get(productRef);
+            if (productDoc.exists) {
+              productDataMap[productId] = productDoc.data()!;
+            }
+          }
+        }
+      }
+
+      // 2. WRITE PHASE (Strictly after all reads)
+      final updateData = <String, dynamic>{
+        'status': newStatus,
+        'updatedAt': FieldValue.serverTimestamp(),
+      };
+
+      if (transporterId != null && transporterId.isNotEmpty) {
+        updateData['transporterId'] = transporterId;
+      }
+
+      transaction.update(docRef, updateData);
+
+      if (isRestorationStatus) {
+        for (final item in items) {
+          final productId = item['productId'] as String?;
+          final quantity = (item['quantity'] as num? ?? 0).toInt();
+
+          if (productId != null && productId.isNotEmpty && quantity > 0) {
+            if (productDataMap.containsKey(productId)) {
+              final productRef = _db.collection('products').doc(productId);
+              final pData = productDataMap[productId]!;
+              final currentStock = (pData['stockCount'] as num? ?? pData['stock'] as num? ?? 0).toInt();
+              final restoredStock = currentStock + quantity;
+
+              transaction.update(productRef, {
+                'stock': restoredStock,
+                'stockCount': restoredStock,
+                'updatedAt': FieldValue.serverTimestamp(),
+              });
+
+              final logRef = productRef.collection('inventory_logs').doc();
+              transaction.set(logRef, {
+                'productId': productId,
+                'orderId': orderId,
+                'previousStock': currentStock,
+                'newStock': restoredStock,
+                'change': quantity,
+                'type': newStatus == 'cancelled' ? 'ORDER_CANCELLED' : 'ORDER_REJECTED',
+                'createdAt': FieldValue.serverTimestamp(),
+              });
+            }
+          }
+        }
+      }
+    });
+  }
+}
