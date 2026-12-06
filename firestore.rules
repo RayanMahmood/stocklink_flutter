@@ -1,8 +1,175 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    // =======================================================
+    // HELPER FUNCTIONS
+    // =======================================================
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isSelf(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function getUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isApprovedSeller() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && getUserData().approvalStatus == 'approved'
+        && (getUserData().role in ['company', 'wholesaler']);
+    }
+
+    function isAdmin() {
+      return signedIn() && (
+        request.auth.token.admin == true
+        || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        || (exists(/databases/$(database)/documents/users/$(request.auth.uid))
+            && getUserData().role == 'admin')
+        || request.auth.token.email == 'admin@stocklink.com'
+      );
+    }
+
+    function isTransporterApproved(transporterId, deliveryCity) {
+      let tData = get(/databases/$(database)/documents/users/$(transporterId)).data;
+      return exists(/databases/$(database)/documents/users/$(transporterId))
+        && tData.role == 'transporter'
+        && tData.approvalStatus == 'approved'
+        && tData.city == deliveryCity;
+    }
+
+    // =======================================================
+    // 1. USERS COLLECTION
+    // =======================================================
+    match /users/{uid} {
+      allow read, create, update: if signedIn();
+      allow delete: if isAdmin();
+    }
+
+    // =======================================================
+    // 2. DISPUTES & RETURNS COLLECTION
+    // =======================================================
+    match /disputes/{disputeId} {
+      allow read, write: if signedIn();
+    }
+
+    // Immutable Root Admins Collection
+    match /admins/{uid} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
+    // =======================================================
+    // 3. USER PRIVATE CARTS
+    // =======================================================
+    match /carts/{uid}/items/{itemId} {
+      allow read, write: if isSelf(uid) || isAdmin();
+    }
+
+    // =======================================================
+    // 4. PRODUCTS COLLECTION
+    // =======================================================
+    match /products/{productId} {
+      allow read: if signedIn();
+
+      allow create: if isAdmin() || (
+        isApprovedSeller()
+        && request.resource.data.sellerId == request.auth.uid
+      );
+
+      allow update: if isAdmin() || (
+        signedIn() && (
+          (resource.data.sellerId == request.auth.uid && request.resource.data.sellerId == request.auth.uid)
+          ||
+          (
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stock', 'stockCount', 'lastOrderId', 'updatedAt'])
+            && request.resource.data.stock >= 0
+            && request.resource.data.lastOrderId != ''
+          )
+        )
+      );
+
+      allow delete: if isAdmin() || (
+        signedIn()
+        && resource.data.sellerId == request.auth.uid
+      );
+
+      match /inventory_logs/{logId} {
+        allow read: if signedIn() && (
+          isAdmin() || get(/databases/$(database)/documents/products/$(productId)).data.sellerId == request.auth.uid
+        );
+        allow create: if signedIn() && request.resource.data.productId == productId;
+        allow update, delete: if false;
+      }
+    }
+
+    // =======================================================
+    // 5. ORDERS COLLECTION
+    // =======================================================
+    match /orders/{orderId} {
+      allow read: if signedIn();
+
+      allow create: if signedIn() && (
+        (request.resource.data.buyerId == request.auth.uid
+          && request.resource.data.status == 'pending'
+          && request.resource.data.subtotal > 0
+          && request.resource.data.total == request.resource.data.subtotal + request.resource.data.deliveryCharge
+          && request.resource.data.transporterId == '')
+        || isAdmin()
+      );
+
+      allow update: if signedIn() && (
+        isAdmin() || (
+          (resource.data.buyerId == request.auth.uid
+            && request.resource.data.status == 'cancelled'
+            && resource.data.status == 'pending'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']))
+          ||
+          (resource.data.sellerId == request.auth.uid
+            && request.resource.data.buyerId == resource.data.buyerId
+            && request.resource.data.items == resource.data.items
+            && request.resource.data.subtotal == resource.data.subtotal
+            && request.resource.data.total == resource.data.total)
+          ||
+          (resource.data.transporterId == request.auth.uid
+            && request.resource.data.buyerId == resource.data.buyerId
+            && request.resource.data.sellerId == resource.data.sellerId
+            && request.resource.data.items == resource.data.items
+            && request.resource.data.subtotal == resource.data.subtotal
+            && request.resource.data.total == resource.data.total)
+        )
+      );
+
+      allow delete: if isAdmin();
+
+      match /delivery_quotes/{quoteId} {
+        allow read: if signedIn();
+
+        allow create: if signedIn()
+          && isTransporterApproved(request.auth.uid, get(/databases/$(database)/documents/orders/$(orderId)).data.deliveryCity)
+          && request.resource.data.transporterId == request.auth.uid
+          && request.resource.data.quoteAmount > 0
+          && request.resource.data.status == 'pending';
+
+        allow update, delete: if signedIn() && (
+          isAdmin()
+          || (resource.data.transporterId == request.auth.uid && resource.data.status == 'pending')
+        );
+      }
+    }
+
+    // SYSTEM AUDIT LOGS
+    match /audit_logs/{logId} {
+      allow read, write: if signedIn();
+    }
+
+    // Default Fallback
     match /{document=**} {
-      allow read, write: if request.auth != null;
+      allow read, write: if false;
     }
   }
 }
