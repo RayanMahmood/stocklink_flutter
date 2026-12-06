@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../theme/app_theme.dart';
 import '../models/models.dart';
+import '../providers/session_provider.dart';
+import 'demerit_status_card.dart';
 
 class DashboardShell extends StatelessWidget {
   final UserRole role;
@@ -465,6 +468,9 @@ class DashboardShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final session = context.watch<SessionProvider>();
+    final user = session.profile;
+
     return Scaffold(
       drawer: _buildDrawer(context),
       backgroundColor: AppTheme.background,
@@ -611,6 +617,14 @@ class DashboardShell extends StatelessWidget {
                       .map((statWidget) => Expanded(child: statWidget))
                       .toList(),
                 ),
+              ),
+            ],
+
+            // Live Demerit Points & Account Ban Warning Card for Penalized Accounts
+            if (user != null && (user.demeritPoints > 0 || user.isBanned)) ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                child: DemeritStatusCard(user: user, compact: true),
               ),
             ],
 

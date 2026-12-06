@@ -33,7 +33,6 @@ class _LoginScreenState extends State<LoginScreen> {
   String? _errorMessage;
 
   static const Color _background = Color(0xFFF7F9FF);
-  static const Color _lightBlue = Color(0xFFEAF2FF);
   static const Color _fieldBorder = Color(0xFFE5EAF3);
 
   @override
@@ -100,6 +99,17 @@ class _LoginScreenState extends State<LoginScreen> {
           setState(() {
             _errorMessage =
             'Your account registration was rejected by administration.';
+          });
+          return;
+        }
+
+        // CHECK BANNED / SUSPENDED ACCOUNT
+        if (profile.role.toLowerCase() != 'admin' &&
+            (profile.approvalStatus.toLowerCase() == 'banned' ||
+                profile.approvalStatus.toLowerCase() == 'blocked')) {
+          setState(() {
+            _errorMessage =
+                'Your business account is suspended due to policy violations / excess demerit points (${profile.demeritPoints}/5). Please contact StockLink Support.';
           });
           return;
         }

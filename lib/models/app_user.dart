@@ -60,6 +60,16 @@ class AppUser {
   final String companyLogoUrl;
 
   bool get isApproved => role == 'admin' || approvalStatus == 'approved';
+  bool get isBanned => approvalStatus == 'banned';
+  bool get isBanEligible => demeritPoints >= 5;
+
+  String get demeritRiskLevel {
+    if (isBanned) return 'BANNED';
+    if (demeritPoints >= 5) return 'CRITICAL (BAN WARNING)';
+    if (demeritPoints >= 3) return 'MODERATE RISK';
+    if (demeritPoints >= 1) return 'LOW RISK';
+    return 'GOOD STANDING';
+  }
 
   factory AppUser.fromMap(String uid, Map<String, dynamic> map) => AppUser(
         uid: uid,

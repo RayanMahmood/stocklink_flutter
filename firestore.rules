@@ -51,6 +51,24 @@ service cloud.firestore {
     }
 
     // =======================================================
+    // DEMERIT PENALTY AUDIT LOGS
+    // =======================================================
+    match /demerit_logs/{logId} {
+      allow read: if signedIn() && (
+        isAdmin() || resource.data.userId == request.auth.uid
+      );
+      allow create: if signedIn();
+      allow update, delete: if isAdmin();
+    }
+
+    // ADMINISTRATIVE & SYSTEM LOGS
+    match /admin_logs/{logId} {
+      allow read: if signedIn();
+      allow create: if signedIn();
+      allow update, delete: if isAdmin();
+    }
+
+    // =======================================================
     // 2. DISPUTES & RETURNS COLLECTION
     // =======================================================
     match /disputes/{disputeId} {

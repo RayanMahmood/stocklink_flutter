@@ -16,6 +16,7 @@ class AppTheme {
   static const Color success = Color(0xFF10B981);
   static const Color warning = Color(0xFFF59E0B);
   static const Color error = Color(0xFFEF4444);
+  static const Color purple = Color(0xFF7C3AED);
 
   static ThemeData get light {
     final scheme = ColorScheme.fromSeed(

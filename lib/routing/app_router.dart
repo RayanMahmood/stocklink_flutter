@@ -21,6 +21,7 @@ import '../screens/dashboards/admin_dashboard.dart';
 import '../screens/company/product_form_screen.dart';
 import '../screens/company/inventory_screen.dart';
 import '../screens/transporter/delivery_requests_screen.dart';
+import '../screens/fleet/fleet_management_screen.dart';
 
 class AppRouter {
   static GoRouter createRouter(SessionProvider session) {
@@ -106,6 +107,9 @@ class AppRouter {
         GoRoute(
             path: '/delivery-requests',
             builder: (_, __) => const DeliveryRequestsScreen()),
+        GoRoute(
+            path: '/fleet',
+            builder: (_, __) => const FleetManagementScreen()),
         GoRoute(
           path: '/product/:id',
           builder: (_, state) =>

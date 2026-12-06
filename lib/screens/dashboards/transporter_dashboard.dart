@@ -295,25 +295,36 @@ class _TransporterDashboardState extends State<TransporterDashboard> {
                       const SizedBox(height: 14),
                       const Divider(height: 1),
                       const SizedBox(height: 12),
-                      const Row(
+                      Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('Demerit Points Status',
+                              const Text('Demerit Points Status',
                                   style: TextStyle(
                                       fontSize: 11,
                                       color: AppTheme.textMuted,
                                       fontWeight: FontWeight.w600)),
-                              SizedBox(height: 2),
+                              const SizedBox(height: 2),
                               Row(
                                 children: [
-                                  Icon(Icons.shield_rounded,
-                                      color: AppTheme.success, size: 16),
-                                  SizedBox(width: 4),
-                                  Text('0 / 5 Demerit Points',
-                                      style: TextStyle(
+                                  Icon(
+                                    (profile?.demeritPoints ?? 0) >= 5
+                                        ? Icons.warning_amber_rounded
+                                        : (profile?.demeritPoints ?? 0) >= 1
+                                            ? Icons.shield_outlined
+                                            : Icons.shield_rounded,
+                                    color: (profile?.demeritPoints ?? 0) >= 5
+                                        ? AppTheme.error
+                                        : (profile?.demeritPoints ?? 0) >= 1
+                                            ? AppTheme.warning
+                                            : AppTheme.success,
+                                    size: 16,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text('${profile?.demeritPoints ?? 0} / 5 Demerit Points',
+                                      style: const TextStyle(
                                           fontSize: 13,
                                           fontWeight: FontWeight.w800,
                                           color: AppTheme.navy)),
@@ -323,19 +334,31 @@ class _TransporterDashboardState extends State<TransporterDashboard> {
                           ),
                           DecoratedBox(
                             decoration: BoxDecoration(
-                              color: Color(0xFFECFDF5),
+                              color: (profile?.demeritPoints ?? 0) >= 5
+                                  ? const Color(0xFFFEF2F2)
+                                  : (profile?.demeritPoints ?? 0) >= 1
+                                      ? const Color(0xFFFFFBEB)
+                                      : const Color(0xFFECFDF5),
                               borderRadius:
-                                  BorderRadius.all(Radius.circular(10)),
+                                  const BorderRadius.all(Radius.circular(10)),
                             ),
                             child: Padding(
-                              padding: EdgeInsets.symmetric(
+                              padding: const EdgeInsets.symmetric(
                                   horizontal: 10, vertical: 5),
                               child: Text(
-                                'PROFILE HEALTH: EXCELLENT',
+                                (profile?.demeritPoints ?? 0) >= 5
+                                    ? 'STATUS: BAN WARNING'
+                                    : (profile?.demeritPoints ?? 0) >= 1
+                                        ? 'HEALTH: ATTENTION NEEDED'
+                                        : 'PROFILE HEALTH: EXCELLENT',
                                 style: TextStyle(
                                     fontSize: 10,
                                     fontWeight: FontWeight.w900,
-                                    color: AppTheme.success,
+                                    color: (profile?.demeritPoints ?? 0) >= 5
+                                        ? AppTheme.error
+                                        : (profile?.demeritPoints ?? 0) >= 1
+                                            ? AppTheme.warning
+                                            : AppTheme.success,
                                     letterSpacing: 0.5),
                               ),
                             ),

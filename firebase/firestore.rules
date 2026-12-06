@@ -55,15 +55,34 @@ service cloud.firestore {
         && request.resource.data.role != 'admin'
         && request.resource.data.approvalStatus == 'pending';
 
-      // UPDATE PROTECTION: Users CANNOT change their own role or approvalStatus! Only Admin can.
+      // UPDATE PROTECTION: Users CANNOT change their own role, approvalStatus, or demeritPoints! Only Admin can.
       allow update: if isAdmin() || (
         isSelf(uid)
           && request.resource.data.role == resource.data.role
           && request.resource.data.approvalStatus == resource.data.approvalStatus
+          && (!('demeritPoints' in request.resource.data) || request.resource.data.demeritPoints == resource.data.demeritPoints)
           && (!('rejectionReason' in request.resource.data) || request.resource.data.rejectionReason == resource.data.rejectionReason)
       );
 
       allow delete: if isAdmin();
+    }
+
+    // =======================================================
+    // DEMERIT PENALTY AUDIT LOGS
+    // =======================================================
+    match /demerit_logs/{logId} {
+      allow read: if signedIn() && (
+        isAdmin() || resource.data.userId == request.auth.uid
+      );
+      allow create: if signedIn();
+      allow update, delete: if isAdmin();
+    }
+
+    // ADMINISTRATIVE & SYSTEM LOGS
+    match /admin_logs/{logId} {
+      allow read: if signedIn() && isAdmin();
+      allow create: if signedIn();
+      allow update, delete: if isAdmin();
     }
 
     // Immutable Root Admins Collection (Managed only via Admin SDK / Console)

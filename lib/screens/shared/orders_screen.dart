@@ -708,6 +708,15 @@ class _OrdersScreenState extends State<OrdersScreen>
                       ),
                     ),
                   ),
+                  const SizedBox(width: 6),
+                  IconButton(
+                    icon: const Icon(Icons.receipt_long_rounded, color: AppTheme.blue),
+                    tooltip: 'View B2B Invoice',
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      _showInvoiceDialog(context, order);
+                    },
+                  ),
                 ],
               ),
               const SizedBox(height: 6),

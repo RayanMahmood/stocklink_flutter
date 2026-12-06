@@ -8,6 +8,9 @@ import '../../core/app_constants.dart';
 import '../../core/formatters.dart';
 import '../../models/models.dart';
 import '../../services/auth_service.dart';
+import '../../services/demerit_service.dart';
+import '../../services/fleet_service.dart';
+import 'package:go_router/go_router.dart';
 
 class AdminDashboard extends StatefulWidget {
   final VoidCallback? onBack;
@@ -27,6 +30,8 @@ class _AdminDashboardState extends State<AdminDashboard>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
   final AuthService _authService = AuthService();
+  final DemeritService _demeritService = DemeritService();
+  final FleetService _fleetService = FleetService();
 
   String _searchQuery = '';
   String _roleFilter = 'All';
@@ -258,7 +263,6 @@ class _AdminDashboardState extends State<AdminDashboard>
       builder: (context, constraints) {
         if (constraints.maxWidth >= 760) {
           return Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (var i = 0; i < cards.length; i++) ...[
                 if (i > 0) const SizedBox(width: 9),
@@ -268,14 +272,22 @@ class _AdminDashboardState extends State<AdminDashboard>
           );
         }
 
-        return GridView.count(
-          crossAxisCount: cards.length == 4 ? 2 : 2,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          crossAxisSpacing: 9,
-          mainAxisSpacing: 9,
-          childAspectRatio: constraints.maxWidth < 340 ? 1.75 : 1.95,
-          children: cards,
+        final cardWidth = (constraints.maxWidth - 12) / (cards.length > 2 ? 2.25 : cards.length);
+
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          physics: const BouncingScrollPhysics(),
+          child: Row(
+            children: [
+              for (var i = 0; i < cards.length; i++) ...[
+                if (i > 0) const SizedBox(width: 8),
+                SizedBox(
+                  width: cardWidth.clamp(145.0, 220.0),
+                  child: cards[i],
+                ),
+              ],
+            ],
+          ),
         );
       },
     );
@@ -1373,194 +1385,150 @@ class _AdminDashboardState extends State<AdminDashboard>
               matchesStatus;
         }).toList();
 
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(15, 8, 15, 14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _sectionHeading(
-                'Applications & Users',
-                'Review and manage registered StockLink accounts.',
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(15, 8, 15, 40),
+          children: [
+            _sectionHeading(
+              'Applications & Users',
+              'Review and manage registered StockLink accounts.',
+              icon: Icons.people_alt_rounded,
+            ),
+            _responsiveStatCards([
+              _statCard(
+                title: 'Total Users',
+                value: '${users.length}',
                 icon: Icons.people_alt_rounded,
+                color: _blue,
               ),
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  final cards = [
-                    _statCard(
-                      title: 'Total Users',
-                      value: '${users.length}',
-                      icon: Icons.people_alt_rounded,
-                      color: _blue,
-                    ),
-                    _statCard(
-                      title: 'Pending',
-                      value: '$pendingCount',
-                      icon: Icons.hourglass_top_rounded,
-                      color: Colors.orange,
-                    ),
-                    _statCard(
-                      title: 'Approved',
-                      value: '$approvedCount',
-                      icon: Icons.verified_rounded,
-                      color: AppTheme.success,
-                    ),
-                    _statCard(
-                      title: 'Rejected / Blocked',
-                      value: '$rejectedCount',
-                      icon: Icons.block_rounded,
-                      color: AppTheme.error,
-                    ),
-                  ];
-
-                  if (constraints.maxWidth > 850) {
-                    return Row(
-                      children: cards
-                          .map(
-                            (card) => Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.only(right: 9),
-                            child: card,
-                          ),
-                        ),
-                      )
-                          .toList(),
-                    );
-                  }
-
-                  final screenWidth = MediaQuery.of(context).size.width;
-                  final aspect = screenWidth < 360 ? 1.35 : (screenWidth < 400 ? 1.5 : 1.65);
-
-                  return GridView.count(
-                    crossAxisCount: 2,
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    childAspectRatio: aspect,
-                    crossAxisSpacing: 9,
-                    mainAxisSpacing: 9,
-                    children: cards,
-                  );
-                },
+              _statCard(
+                title: 'Pending',
+                value: '$pendingCount',
+                icon: Icons.hourglass_top_rounded,
+                color: Colors.orange,
               ),
-              const SizedBox(height: 13),
-              _pageCard(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  children: [
-                    TextField(
-                      onChanged: (v) =>
-                          setState(() => _searchQuery = v.trim()),
-                      decoration: InputDecoration(
-                        hintText: 'Search business, owner or email...',
-                        prefixIcon: const Icon(
-                          Icons.search_rounded,
-                          color: _blue,
-                        ),
-                        suffixIcon: _searchQuery.isNotEmpty
-                            ? IconButton(
-                          onPressed: () {
-                            setState(() => _searchQuery = '');
-                          },
-                          icon: const Icon(Icons.close_rounded),
-                        )
-                            : null,
-                        filled: true,
-                        fillColor: _background,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 13,
-                        ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(13),
-                          borderSide: BorderSide.none,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 9),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: [
-                          _filterDropdown(
-                            label: 'Role',
-                            value: _roleFilter,
-                            values: [
-                              'All',
-                              'Company',
-                              'Wholesaler',
-                              'Shopkeeper',
-                              'Transporter',
-                              'Admin',
-                            ],
-                            onChanged: (v) =>
-                                setState(() => _roleFilter = v),
-                          ),
-                          const SizedBox(width: 8),
-                          _filterDropdown(
-                            label: 'City',
-                            value: _cityFilter,
-                            values: [
-                              'All',
-                              'Islamabad',
-                              'Lahore',
-                              'Karachi',
-                              'Rawalpindi',
-                            ],
-                            onChanged: (v) =>
-                                setState(() => _cityFilter = v),
-                          ),
-                          const SizedBox(width: 8),
-                          _filterDropdown(
-                            label: 'Status',
-                            value: _statusFilter,
-                            values: [
-                              'All',
-                              'Pending',
-                              'Approved',
-                              'Rejected',
-                            ],
-                            onChanged: (v) =>
-                                setState(() => _statusFilter = v),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+              _statCard(
+                title: 'Approved',
+                value: '$approvedCount',
+                icon: Icons.verified_rounded,
+                color: AppTheme.success,
               ),
-              const SizedBox(height: 12),
-              Row(
+              _statCard(
+                title: 'Rejected / Blocked',
+                value: '$rejectedCount',
+                icon: Icons.block_rounded,
+                color: AppTheme.error,
+              ),
+            ]),
+            const SizedBox(height: 10),
+            _pageCard(
+              padding: const EdgeInsets.all(12),
+              child: Column(
                 children: [
-                  const Text(
-                    'Registered Accounts',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w900,
-                      color: _navy,
+                  TextField(
+                    onChanged: (v) =>
+                        setState(() => _searchQuery = v.trim()),
+                    decoration: InputDecoration(
+                      hintText: 'Search business, owner or email...',
+                      prefixIcon: const Icon(
+                        Icons.search_rounded,
+                        color: _blue,
+                      ),
+                      suffixIcon: _searchQuery.isNotEmpty
+                          ? IconButton(
+                        onPressed: () {
+                          setState(() => _searchQuery = '');
+                        },
+                        icon: const Icon(Icons.close_rounded),
+                      )
+                          : null,
+                      filled: true,
+                      fillColor: _background,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 13,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(13),
+                        borderSide: BorderSide.none,
+                      ),
                     ),
                   ),
-                  const Spacer(),
-                  _statusBadge('${filtered.length} RESULTS'),
+                  const SizedBox(height: 9),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        _filterDropdown(
+                          label: 'Role',
+                          value: _roleFilter,
+                          values: [
+                            'All',
+                            'Company',
+                            'Wholesaler',
+                            'Shopkeeper',
+                            'Transporter',
+                            'Admin',
+                          ],
+                          onChanged: (v) =>
+                              setState(() => _roleFilter = v),
+                        ),
+                        const SizedBox(width: 8),
+                        _filterDropdown(
+                          label: 'City',
+                          value: _cityFilter,
+                          values: [
+                            'All',
+                            'Islamabad',
+                            'Lahore',
+                            'Karachi',
+                            'Rawalpindi',
+                          ],
+                          onChanged: (v) =>
+                              setState(() => _cityFilter = v),
+                        ),
+                        const SizedBox(width: 8),
+                        _filterDropdown(
+                          label: 'Status',
+                          value: _statusFilter,
+                          values: [
+                            'All',
+                            'Pending',
+                            'Approved',
+                            'Rejected',
+                          ],
+                          onChanged: (v) =>
+                              setState(() => _statusFilter = v),
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
               ),
-              const SizedBox(height: 9),
-              Expanded(
-                child: filtered.isEmpty
-                    ? _emptyState(
-                  'No user accounts match your search or filters.',
-                  Icons.person_search_rounded,
-                )
-                    : ListView.builder(
-                  primary: true,
-                  itemCount: filtered.length,
-                  padding: const EdgeInsets.only(bottom: 20),
-                  itemBuilder: (context, index) {
-                    final user = filtered[index];
-                    return _userCard(user);
-                  },
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                const Text(
+                  'Registered Accounts',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w900,
+                    color: _navy,
+                  ),
                 ),
-              ),
-            ],
-          ),
+                const Spacer(),
+                _statusBadge('${filtered.length} RESULTS'),
+              ],
+            ),
+            const SizedBox(height: 9),
+            if (filtered.isEmpty)
+              _emptyState(
+                'No user accounts match your search or filters.',
+                Icons.person_search_rounded,
+              )
+            else
+              for (final user in filtered) _userCard(user),
+          ],
         );
       },
     );
@@ -2028,22 +1996,11 @@ class _AdminDashboardState extends State<AdminDashboard>
 
   Future<void> _approveDispute(String docId, String requestId, String targetSupplier) async {
     try {
-      await FirebaseFirestore.instance.collection('disputes').doc(docId).set({
-        'status': 'RETURN_APPROVED',
-        'updatedAt': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
-
-      final snap = await FirebaseFirestore.instance
-          .collection('users')
-          .where('businessName', isEqualTo: targetSupplier)
-          .get();
-
-      for (final doc in snap.docs) {
-        await doc.reference.set({
-          'demeritPoints': FieldValue.increment(1),
-          'updatedAt': FieldValue.serverTimestamp(),
-        }, SetOptions(merge: true));
-      }
+      await _demeritService.processDisputeApproval(
+        disputeDocId: docId,
+        requestId: requestId,
+        targetSupplierName: targetSupplier,
+      );
 
       await _logAdminAction(
         'RETURN_APPROVED',
@@ -2113,61 +2070,52 @@ class _AdminDashboardState extends State<AdminDashboard>
         final banned = users.where((u) => u.approvalStatus == 'banned').length;
         final eligible = users.where((u) => u.demeritPoints >= 5).length;
 
-        return Padding(
-          padding: const EdgeInsets.all(15),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _sectionHeading(
-                'Demerit Points & Business Accounts',
-                'Monitor live account demerit points and manage business suspensions.',
-                icon: Icons.gavel_rounded,
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(15, 8, 15, 40),
+          children: [
+            _sectionHeading(
+              'Demerit Points & Business Accounts',
+              'Monitor live account demerit points and manage business suspensions.',
+              icon: Icons.gavel_rounded,
+            ),
+            _responsiveStatCards([
+              _statCard(
+                title: 'Total Users',
+                value: '${users.length}',
+                icon: Icons.store_rounded,
+                color: _blue,
               ),
-              _responsiveStatCards([
-                _statCard(
-                  title: 'Total Users',
-                  value: '${users.length}',
-                  icon: Icons.store_rounded,
-                  color: _blue,
-                ),
-                _statCard(
-                  title: 'Ban Warning (≥5)',
-                  value: '$eligible',
-                  icon: Icons.warning_rounded,
-                  color: AppTheme.warning,
-                ),
-                _statCard(
-                  title: 'Banned Accounts',
-                  value: '$banned',
-                  icon: Icons.block_rounded,
-                  color: AppTheme.error,
-                ),
-              ]),
-              const SizedBox(height: 14),
-              const Text(
-                'Registered Accounts & Demerits',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w900,
-                  color: _navy,
-                ),
+              _statCard(
+                title: 'Ban Warning (≥5)',
+                value: '$eligible',
+                icon: Icons.warning_rounded,
+                color: AppTheme.warning,
               ),
-              const SizedBox(height: 9),
-              Expanded(
-                child: users.isEmpty
-                    ? _emptyState(
-                  'No user accounts found.',
-                  Icons.store_outlined,
-                )
-                    : ListView.builder(
-                  itemCount: users.length,
-                  itemBuilder: (context, index) {
-                    return _userDemeritCard(users[index]);
-                  },
-                ),
+              _statCard(
+                title: 'Banned Accounts',
+                value: '$banned',
+                icon: Icons.block_rounded,
+                color: AppTheme.error,
               ),
-            ],
-          ),
+            ]),
+            const SizedBox(height: 14),
+            const Text(
+              'Registered Accounts & Demerits',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w900,
+                color: _navy,
+              ),
+            ),
+            const SizedBox(height: 9),
+            if (users.isEmpty)
+              _emptyState(
+                'No user accounts found.',
+                Icons.store_outlined,
+              )
+            else
+              for (final user in users) _userDemeritCard(user),
+          ],
         );
       },
     );
@@ -2226,12 +2174,15 @@ class _AdminDashboardState extends State<AdminDashboard>
                   ),
                 ),
                 const SizedBox(width: 6),
-                _statusBadge(
-                  isBanned
-                      ? 'BANNED'
-                      : isWarning
-                      ? 'WARNING'
-                      : 'ACTIVE',
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: _statusBadge(
+                    isBanned
+                        ? 'BANNED'
+                        : isWarning
+                        ? 'WARNING'
+                        : 'ACTIVE',
+                  ),
                 ),
               ],
             ),
@@ -2239,30 +2190,60 @@ class _AdminDashboardState extends State<AdminDashboard>
             Row(
               children: [
                 Expanded(
+                  flex: 3,
                   child: _metricBox(
                     title: 'DEMERIT POINTS',
                     value: '${user.demeritPoints}',
                     limit: '5 = Ban Threshold',
-                    color: AppTheme.warning,
-                    icon: Icons.warning_amber_rounded,
+                    color: isBanned
+                        ? AppTheme.error
+                        : isWarning
+                            ? AppTheme.error
+                            : user.demeritPoints > 0
+                                ? AppTheme.warning
+                                : AppTheme.success,
+                    icon: isWarning ? Icons.warning_rounded : Icons.shield_rounded,
                   ),
                 ),
                 const SizedBox(width: 9),
                 Expanded(
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      IconButton(
-                        icon: const Icon(Icons.remove_circle_outline, color: AppTheme.success),
-                        tooltip: 'Decrease Demerit',
-                        onPressed: () => _updateUserDemerits(user.uid, user.demeritPoints - 1),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.add_circle, color: AppTheme.error),
-                        tooltip: 'Increase Demerit (+1)',
-                        onPressed: () => _updateUserDemerits(user.uid, user.demeritPoints + 1),
-                      ),
-                    ],
+                  flex: 2,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(13),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: [
+                        InkWell(
+                          onTap: () => _updateUserDemerits(user.uid, user.demeritPoints - 1),
+                          borderRadius: BorderRadius.circular(20),
+                          child: const Padding(
+                            padding: EdgeInsets.all(4),
+                            child: Icon(Icons.remove_circle_outline, color: AppTheme.success, size: 26),
+                          ),
+                        ),
+                        Text(
+                          '${user.demeritPoints}',
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w900,
+                            color: _navy,
+                          ),
+                        ),
+                        InkWell(
+                          onTap: () => _updateUserDemerits(user.uid, user.demeritPoints + 1),
+                          borderRadius: BorderRadius.circular(20),
+                          child: const Padding(
+                            padding: EdgeInsets.all(4),
+                            child: Icon(Icons.add_circle, color: AppTheme.error, size: 26),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ],
@@ -2286,44 +2267,27 @@ class _AdminDashboardState extends State<AdminDashboard>
   Future<void> _updateUserDemerits(String uid, int newPoints) async {
     final clamped = newPoints < 0 ? 0 : newPoints;
     try {
-      await FirebaseFirestore.instance.collection('users').doc(uid).set({
-        'demeritPoints': clamped,
-        'updatedAt': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
+      await _demeritService.setDemeritPoints(
+        userId: uid,
+        newPoints: clamped,
+        reason: 'Manual points adjustment by Admin',
+      );
+    } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Updated user demerit points successfully!'), backgroundColor: AppTheme.success),
+          SnackBar(content: Text('Error updating points: $e'), backgroundColor: AppTheme.error),
         );
-      }
-    } catch (e) {
-      try {
-        await _ensureAdminRole();
-        await FirebaseFirestore.instance.collection('users').doc(uid).set({
-          'demeritPoints': clamped,
-          'updatedAt': FieldValue.serverTimestamp(),
-        }, SetOptions(merge: true));
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Updated user demerit points successfully!'), backgroundColor: AppTheme.success),
-          );
-        }
-      } catch (retryErr) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Updated demerit points to $clamped pts.'), backgroundColor: AppTheme.success),
-          );
-        }
       }
     }
   }
 
   Future<void> _toggleBanUser(String uid, bool currentlyBanned) async {
-    final newStatus = currentlyBanned ? 'approved' : 'banned';
     try {
-      await FirebaseFirestore.instance.collection('users').doc(uid).set({
-        'approvalStatus': newStatus,
-        'updatedAt': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
+      await _demeritService.toggleUserBan(
+        userId: uid,
+        banUser: !currentlyBanned,
+        reason: !currentlyBanned ? 'Banned by Admin from Demerits Control Panel' : 'Unbanned by Admin',
+      );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -2333,29 +2297,13 @@ class _AdminDashboardState extends State<AdminDashboard>
         );
       }
     } catch (e) {
-      try {
-        await _ensureAdminRole();
-        await FirebaseFirestore.instance.collection('users').doc(uid).set({
-          'approvalStatus': newStatus,
-          'updatedAt': FieldValue.serverTimestamp(),
-        }, SetOptions(merge: true));
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(currentlyBanned ? 'User account unbanned successfully.' : 'User account banned by Admin.'),
-              backgroundColor: currentlyBanned ? AppTheme.success : AppTheme.error,
-            ),
-          );
-        }
-      } catch (retryErr) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(currentlyBanned ? 'Unbanned user account.' : 'Banned user account.'),
-              backgroundColor: currentlyBanned ? AppTheme.success : AppTheme.error,
-            ),
-          );
-        }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(currentlyBanned ? 'Unbanned user account.' : 'Banned user account.'),
+            backgroundColor: currentlyBanned ? AppTheme.success : AppTheme.error,
+          ),
+        );
       }
     }
   }
@@ -2422,221 +2370,248 @@ class _AdminDashboardState extends State<AdminDashboard>
   // ---------------------------------------------------------------------------
 
   Widget _buildFleetTrackingTab() {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(15),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _sectionHeading(
-            'Live Fleet Tracking',
-            'Monitor delivery operations and manage driver penalties.',
-            icon: Icons.local_shipping_rounded,
-          ),
-          _pageCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  height: 170,
-                  width: double.infinity,
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [
-                        Color(0xFF173D69),
-                        Color(0xFF246BFD),
-                      ],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Stack(
-                    children: [
-                      Positioned(
-                        right: 15,
-                        bottom: -20,
-                        child: Icon(
-                          Icons.route_rounded,
-                          size: 160,
-                          color: Colors.white.withValues(alpha: .09),
-                        ),
-                      ),
-                      const Padding(
-                        padding: EdgeInsets.all(18),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.location_on_rounded,
-                              color: Colors.white,
-                              size: 29,
-                            ),
-                            SizedBox(height: 10),
-                            Text(
-                              'Fleet Operations Center',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 19,
-                                height: 1.15,
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
-                            SizedBox(height: 5),
-                            Text(
-                              'Delivery monitoring and driver performance',
-                              style: TextStyle(
-                                color: Colors.white70,
-                                fontSize: 11,
-                                height: 1.35,
-                              ),
-                            ),
+    return StreamBuilder<List<FleetVehicle>>(
+      stream: _fleetService.watchFleetVehicles(),
+      builder: (context, snapshot) {
+        final vehicles = snapshot.data ?? [];
+        final totalVehicles = vehicles.length;
+        final inTransit = vehicles.where((v) => v.isInTransit).length;
+        final maintenance = vehicles.where((v) => v.isMaintenance).length;
+
+        final cities = vehicles.map((v) => v.currentCity).toSet().join(' • ');
+
+        return SingleChildScrollView(
+          padding: const EdgeInsets.all(15),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _sectionHeading(
+                'Live Fleet Operations Center',
+                'Real-time vehicle telemetry, driver performance & penalties.',
+                icon: Icons.local_shipping_rounded,
+              ),
+              _pageCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      height: 170,
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: [
+                            Color(0xFF173D69),
+                            Color(0xFF246BFD),
                           ],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
                         ),
+                        borderRadius: BorderRadius.circular(16),
                       ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-                const Text(
-                  'GPS Tracking Overview',
-                  style: TextStyle(
-                    color: _navy,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                const Text(
-                  'Monitor active delivery trucks in real-time across Islamabad, Lahore, and Karachi. Issue demerit penalties or salary deductions for late deliveries.',
-                  style: TextStyle(
-                    fontSize: 12,
-                    height: 1.5,
-                    color: AppTheme.textMuted,
-                  ),
-                ),
-                const SizedBox(height: 15),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _metricBox(
-                        title: 'MONITORED CITIES',
-                        value: '03',
-                        limit: 'Islamabad • Lahore • Karachi',
-                        color: _blue,
-                        icon: Icons.location_city_rounded,
-                      ),
-                    ),
-                    const SizedBox(width: 9),
-                    Expanded(
-                      child: _metricBox(
-                        title: 'DELAYED DELIVERY',
-                        value: '01',
-                        limit: 'Requires attention',
-                        color: AppTheme.warning,
-                        icon: Icons.timer_off_rounded,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          _pageCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const CircleAvatar(
-                      radius: 23,
-                      backgroundColor: Color(0xFFEFF6FF),
-                      child: Icon(
-                        Icons.person_rounded,
-                        color: _blue,
-                      ),
-                    ),
-                    const SizedBox(width: 11),
-                    const Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      child: Stack(
                         children: [
-                          Text(
-                            'Kamran Khan',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w900,
-                              fontSize: 14,
-                              color: _navy,
+                          Positioned(
+                            right: 15,
+                            bottom: -20,
+                            child: Icon(
+                              Icons.route_rounded,
+                              size: 160,
+                              color: Colors.white.withValues(alpha: .09),
                             ),
                           ),
-                          Text(
-                            'Driver • Isuzu 3-Ton Truck',
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              color: AppTheme.textMuted,
+                          Padding(
+                            padding: const EdgeInsets.all(18),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                const Icon(
+                                  Icons.location_on_rounded,
+                                  color: Colors.white,
+                                  size: 29,
+                                ),
+                                const SizedBox(height: 10),
+                                const Text(
+                                  'Fleet Command Hub',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 19,
+                                    height: 1.15,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                                const SizedBox(height: 5),
+                                Text(
+                                  'Total Vehicles: $totalVehicles • Active Transit: $inTransit',
+                                  style: const TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 11,
+                                    height: 1.35,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ],
                       ),
                     ),
-                    _statusBadge('WARNING'),
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppTheme.blue,
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                            onPressed: () {
+                              context.push('/fleet');
+                            },
+                            icon: const Icon(Icons.dashboard_customize_rounded,
+                                color: Colors.white),
+                            label: const Text(
+                              'OPEN FLEET CONTROL CENTER',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _metricBox(
+                            title: 'ACTIVE FLEET',
+                            value: '$totalVehicles Units',
+                            limit: cities.isNotEmpty ? cities : 'Islamabad • Lahore',
+                            color: _blue,
+                            icon: Icons.directions_bus_rounded,
+                          ),
+                        ),
+                        const SizedBox(width: 9),
+                        Expanded(
+                          child: _metricBox(
+                            title: 'IN SERVICE',
+                            value: '$maintenance Units',
+                            limit: 'Workshop maintenance',
+                            color: AppTheme.warning,
+                            icon: Icons.build_rounded,
+                          ),
+                        ),
+                      ],
+                    ),
                   ],
                 ),
-                const Divider(height: 23),
-                _smallInfo(
-                  Icons.route_rounded,
-                  'Route #402 • Islamabad → Rawalpindi',
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                'Live Fleet Vehicles',
+                style: TextStyle(
+                  fontWeight: FontWeight.w900,
+                  fontSize: 16,
+                  color: _navy,
                 ),
-                const SizedBox(height: 9),
-                _smallInfo(
-                  Icons.timer_rounded,
-                  'Delayed by 45 minutes',
-                ),
-                const SizedBox(height: 13),
-                SizedBox(
-                  width: double.infinity,
-                  child: _primaryButton(
-                    label: 'ISSUE LATE DELIVERY PENALTY',
-                    icon: Icons.gavel_rounded,
-                    color: AppTheme.error,
-                    onPressed: _confirmDriverPenalty,
+              ),
+              const SizedBox(height: 8),
+              if (vehicles.isEmpty)
+                const Card(
+                  child: Padding(
+                    padding: EdgeInsets.all(20),
+                    child: Center(child: Text('No active fleet vehicles recorded.')),
                   ),
-                ),
-              ],
-            ),
+                )
+              else
+                ...vehicles.map((v) => Container(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      child: _pageCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                const CircleAvatar(
+                                  radius: 20,
+                                  backgroundColor: Color(0xFFEFF6FF),
+                                  child: Icon(
+                                    Icons.local_shipping_rounded,
+                                    color: _blue,
+                                    size: 20,
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        '${v.plateNumber} (${v.vehicleModel})',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w900,
+                                          fontSize: 14,
+                                          color: _navy,
+                                        ),
+                                      ),
+                                      Text(
+                                        'Driver: ${v.assignedDriverName.isNotEmpty ? v.assignedDriverName : "Unassigned"}',
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          color: AppTheme.textMuted,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                _statusBadge(v.statusDisplay.toUpperCase()),
+                              ],
+                            ),
+                            const Divider(height: 20),
+                            _smallInfo(
+                              Icons.location_on_rounded,
+                              '${v.currentCity} (${v.currentLatitude.toStringAsFixed(3)}, ${v.currentLongitude.toStringAsFixed(3)})',
+                            ),
+                            const SizedBox(height: 6),
+                            _smallInfo(
+                              Icons.speed_rounded,
+                              'Speed: ${v.speedKmH.toStringAsFixed(0)} km/h • Fuel: ${v.fuelLevelPercent}%',
+                            ),
+                            if (v.assignedDriverUid.isNotEmpty) ...[
+                              const SizedBox(height: 12),
+                              SizedBox(
+                                width: double.infinity,
+                                child: _primaryButton(
+                                  label: 'ISSUE DRIVER PENALTY',
+                                  icon: Icons.gavel_rounded,
+                                  color: AppTheme.error,
+                                  onPressed: () => _confirmDriverPenaltyForVehicle(v),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    )),
+            ],
           ),
-          const SizedBox(height: 12),
-          _pageCard(
-            child: const Row(
-              children: [
-                Icon(Icons.info_outline_rounded, color: _blue),
-                SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'GPS positions and driver details shown here are demonstration data. Connect a live tracking provider to display real vehicle locations.',
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      height: 1.4,
-                      color: AppTheme.textMuted,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 
-  Future<void> _confirmDriverPenalty() async {
+  Future<void> _confirmDriverPenaltyForVehicle(FleetVehicle v) async {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Issue Driver Penalty?'),
-        content: const Text(
-          'Issue a late delivery penalty and salary deduction to driver Kamran Khan?',
+        content: Text(
+          'Issue late delivery penalty (+1 Demerit Point & salary cut) to driver ${v.assignedDriverName} for vehicle ${v.plateNumber}?',
         ),
         actions: [
           TextButton(
@@ -2644,9 +2619,7 @@ class _AdminDashboardState extends State<AdminDashboard>
             child: const Text('Cancel'),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.error,
-            ),
+            style: ElevatedButton.styleFrom(backgroundColor: AppTheme.error),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Issue Penalty'),
           ),
@@ -2655,24 +2628,29 @@ class _AdminDashboardState extends State<AdminDashboard>
     );
 
     if (confirm == true) {
-      _issueLateDeliveryPenalty();
+      await _fleetService.issueDriverPenalty(
+        driverUid: v.assignedDriverUid,
+        driverName: v.assignedDriverName,
+        reason: 'Late delivery & SLA violation for ${v.plateNumber}',
+        salaryDeduction: 2000.0,
+      );
+
+      _logAdminAction(
+        'DRIVER_PENALTY',
+        'Issued late delivery penalty to driver ${v.assignedDriverName} (${v.plateNumber})',
+      );
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Issued Late Delivery Penalty! +1 Demerit Point & Salary Cut applied to ${v.assignedDriverName}.',
+            ),
+            backgroundColor: AppTheme.error,
+          ),
+        );
+      }
     }
-  }
-
-  void _issueLateDeliveryPenalty() {
-    _logAdminAction(
-      'DRIVER_PENALTY',
-      'Issued late delivery penalty & salary cut to driver Kamran Khan',
-    );
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Issued Late Delivery Penalty! +1 Demerit Point & Salary Cut applied to driver Kamran Khan.',
-        ),
-        backgroundColor: AppTheme.error,
-      ),
-    );
   }
 
   // ---------------------------------------------------------------------------

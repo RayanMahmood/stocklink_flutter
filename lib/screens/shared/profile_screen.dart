@@ -6,6 +6,7 @@ import '../../core/app_theme.dart';
 import '../../models/app_user.dart';
 import '../../providers/session_provider.dart';
 import '../../services/auth_service.dart';
+import '../../widgets/demerit_status_card.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -188,7 +189,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         color: AppTheme.textMuted, fontSize: 13.5),
                   ),
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 20),
+
+                // Live Demerit Points & Account Ban Risk Status Card
+                DemeritStatusCard(user: user),
+
                 Card(
                   child: Padding(
                     padding: const EdgeInsets.all(12),
