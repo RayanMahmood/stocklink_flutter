@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../theme/app_theme.dart';
 import '../../models/models.dart';
 import '../../providers/session_provider.dart';
+import '../../services/session_storage_service.dart';
 
 class LoginScreen extends StatefulWidget {
   final Function(UserRole)? onLoginSuccess;
@@ -30,10 +31,36 @@ class _LoginScreenState extends State<LoginScreen> {
 
   bool _busy = false;
   bool _obscurePassword = true;
+  bool _rememberMe = true;
   String? _errorMessage;
 
   static const Color _background = Color(0xFFF7F9FF);
   static const Color _fieldBorder = Color(0xFFE5EAF3);
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSavedCredentials();
+  }
+
+  Future<void> _loadSavedCredentials() async {
+    final sessionStorage = SessionStorageService();
+    final remember = await sessionStorage.isRememberMeEnabled();
+    final email = await sessionStorage.getSavedEmail();
+    final pass = await sessionStorage.getSavedPassword();
+
+    if (mounted) {
+      setState(() {
+        _rememberMe = remember;
+        if (email != null && email.isNotEmpty) {
+          _emailController.text = email;
+        }
+        if (remember && pass != null && pass.isNotEmpty) {
+          _passwordController.text = pass;
+        }
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -73,6 +100,14 @@ class _LoginScreenState extends State<LoginScreen> {
       final session = context.read<SessionProvider>();
 
       await session.signIn(email, password);
+
+      // Save persistent login details & session
+      await SessionStorageService().saveLoginSession(
+        email: email,
+        password: password,
+        rememberMe: _rememberMe,
+        role: session.profile?.role,
+      );
 
       if (!mounted) return;
 
@@ -266,26 +301,65 @@ class _LoginScreenState extends State<LoginScreen> {
 
                         const SizedBox(height: 5),
 
-                        // FORGOT PASSWORD
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: TextButton(
-                            onPressed: widget.onNavigateToForgotPassword,
-                            style: TextButton.styleFrom(
-                              foregroundColor: AppTheme.blue,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 4,
-                                vertical: 7,
+                        // REMEMBER ME AND FORGOT PASSWORD
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            GestureDetector(
+                              onTap: () {
+                                setState(() {
+                                  _rememberMe = !_rememberMe;
+                                });
+                              },
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  SizedBox(
+                                    height: 24,
+                                    width: 24,
+                                    child: Checkbox(
+                                      value: _rememberMe,
+                                      activeColor: AppTheme.blue,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(5),
+                                      ),
+                                      onChanged: (val) {
+                                        setState(() {
+                                          _rememberMe = val ?? true;
+                                        });
+                                      },
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  const Text(
+                                    'Remember Me',
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppTheme.navy,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                            child: const Text(
-                              'Forgot Password?',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w800,
+                            TextButton(
+                              onPressed: widget.onNavigateToForgotPassword,
+                              style: TextButton.styleFrom(
+                                foregroundColor: AppTheme.blue,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                  vertical: 7,
+                                ),
+                              ),
+                              child: const Text(
+                                'Forgot Password?',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                ),
                               ),
                             ),
-                          ),
+                          ],
                         ),
 
                         // ERROR MESSAGE

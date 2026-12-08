@@ -32,7 +32,10 @@ import 'screens/shared/splash_screen.dart';
 import 'screens/company/inventory_screen.dart';
 import 'screens/company/publish_product_screen.dart';
 import 'core/app_constants.dart';
+import 'services/auth_service.dart';
 import 'services/cloudinary_service.dart';
+import 'services/session_storage_service.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -86,11 +89,74 @@ class _StockLinkAppState extends State<StockLinkApp> {
     });
   }
 
+  Future<void> _handleSplashFinish(BuildContext context) async {
+    final session = context.read<SessionProvider>();
+    final sessionStorage = SessionStorageService();
+
+    final isSessionValid = await sessionStorage.isSessionValid();
+    final firebaseUser = FirebaseAuth.instance.currentUser;
+
+    if (firebaseUser != null && isSessionValid) {
+      final profile = session.profile ?? await AuthService().loadProfile(firebaseUser.uid);
+      if (profile != null) {
+        if (profile.role.toLowerCase() != 'admin' && profile.approvalStatus.toLowerCase() == 'pending') {
+          _navigateTo('/approval-pending');
+          return;
+        }
+
+        if (profile.role.toLowerCase() != 'admin' &&
+            (profile.approvalStatus.toLowerCase() == 'rejected' ||
+                profile.approvalStatus.toLowerCase() == 'banned')) {
+          _navigateTo('/login');
+          return;
+        }
+
+        final role = switch (profile.role.toLowerCase()) {
+          'wholesaler' => UserRole.wholesaler,
+          'company' => UserRole.company,
+          'transporter' => UserRole.transporter,
+          'admin' => UserRole.admin,
+          _ => UserRole.shopkeeper,
+        };
+
+        _activeRole = role;
+        _activeUserName = profile.businessName.isNotEmpty ? profile.businessName : profile.displayName;
+
+        switch (role) {
+          case UserRole.shopkeeper:
+            _navigateTo('/shopkeeper-dashboard');
+            break;
+          case UserRole.wholesaler:
+            _navigateTo('/wholesaler-dashboard');
+            break;
+          case UserRole.company:
+            _navigateTo('/company-dashboard');
+            break;
+          case UserRole.transporter:
+            _navigateTo('/transporter-dashboard');
+            break;
+          case UserRole.admin:
+            _navigateTo('/admin-dashboard');
+            break;
+        }
+        return;
+      }
+    }
+
+    _navigateTo('/login');
+  }
+
+  void _handleLogout(BuildContext context) {
+    SessionStorageService().clearSession(keepEmail: true);
+    context.read<SessionProvider>().signOut();
+    _navigateTo('/login');
+  }
+
   Widget _renderActiveScreen(BuildContext context) {
     switch (_currentRoute) {
       case '/splash':
         return SplashScreen(
-          onFinish: () => _navigateTo('/login'),
+          onFinish: () => _handleSplashFinish(context),
         );
 
       case '/login':
@@ -138,13 +204,13 @@ class _StockLinkAppState extends State<StockLinkApp> {
 
       case '/approval-pending':
         return ApprovalPendingScreen(
-          onBackToLogin: () => _navigateTo('/login'),
+          onBackToLogin: () => _handleLogout(context),
         );
 
       case '/shopkeeper-dashboard':
         return ShopkeeperDashboard(
           onNavigate: (route) => _navigateTo(route),
-          onLogout: () => _navigateTo('/login'),
+          onLogout: () => _handleLogout(context),
         );
 
       case '/wholesaler-dashboard':
@@ -152,7 +218,7 @@ class _StockLinkAppState extends State<StockLinkApp> {
           onNavigate: (route) => _navigateTo(route),
           onSelectProduct: (product) =>
               _navigateTo('/product-detail', product: product),
-          onLogout: () => _navigateTo('/login'),
+          onLogout: () => _handleLogout(context),
         );
 
       case '/company-dashboard':
@@ -160,19 +226,19 @@ class _StockLinkAppState extends State<StockLinkApp> {
           onNavigate: (route) => _navigateTo(route),
           onSelectProduct: (product) =>
               _navigateTo('/product-detail', product: product),
-          onLogout: () => _navigateTo('/login'),
+          onLogout: () => _handleLogout(context),
         );
 
       case '/transporter-dashboard':
         return TransporterDashboard(
           onNavigate: (route) => _navigateTo(route),
-          onLogout: () => _navigateTo('/login'),
+          onLogout: () => _handleLogout(context),
         );
 
       case '/admin-dashboard':
         return AdminDashboard(
-          onBack: () => _navigateTo('/login'),
-          onLogout: () => _navigateTo('/login'),
+          onBack: () => _handleLogout(context),
+          onLogout: () => _handleLogout(context),
         );
 
       case '/order-history':
