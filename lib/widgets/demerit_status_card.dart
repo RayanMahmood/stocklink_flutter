@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/app_user.dart';
+import '../services/demerit_service.dart';
 import '../theme/app_theme.dart';
 
 /// Demerit Points Status & Account Ban Warning Card
@@ -189,7 +190,133 @@ class DemeritStatusCard extends StatelessWidget {
               ),
             ),
           ],
+
+          // Appeal Demerit Points Button
+          if (points > 0 && user.role != 'admin') ...[
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppTheme.navy,
+                  side: BorderSide(color: iconColor.withValues(alpha: 0.5)),
+                  padding: const EdgeInsets.symmetric(vertical: 9),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(11)),
+                ),
+                icon: const Icon(Icons.send_rounded, size: 16),
+                label: const Text(
+                  'Appeal Demerit Points to Admin',
+                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800),
+                ),
+                onPressed: () => _showAppealDialog(context, user),
+              ),
+            ),
+          ],
         ],
+      ),
+    );
+  }
+
+  void _showAppealDialog(BuildContext context, AppUser user) {
+    final controller = TextEditingController();
+    bool submitting = false;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: const Row(
+            children: [
+              Icon(Icons.gavel_rounded, color: AppTheme.blue),
+              SizedBox(width: 10),
+              Text('Demerit Penalty Appeal',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'You currently have ${user.demeritPoints} demerit point(s). Explain why these points should be removed by Administration:',
+                style: const TextStyle(fontSize: 12.5, color: AppTheme.navy),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: controller,
+                maxLines: 4,
+                decoration: InputDecoration(
+                  hintText: 'Provide detailed justification, order IDs, or dispute context...',
+                  hintStyle: const TextStyle(fontSize: 11.5, color: AppTheme.textMuted),
+                  filled: true,
+                  fillColor: const Color(0xFFF8FAFC),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.blue,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+              onPressed: submitting
+                  ? null
+                  : () async {
+                      final reason = controller.text.trim();
+                      if (reason.isEmpty) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Please enter a reason for your appeal.')),
+                        );
+                        return;
+                      }
+
+                      setDialogState(() => submitting = true);
+
+                      try {
+                        final demeritService = DemeritService();
+                        await demeritService.submitDemeritAppeal(
+                          user: user,
+                          reason: reason,
+                        );
+
+                        if (ctx.mounted) Navigator.pop(ctx);
+
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Demerit appeal submitted to Admin successfully!'),
+                              backgroundColor: AppTheme.success,
+                            ),
+                          );
+                        }
+                      } catch (e) {
+                        if (ctx.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('Appeal error: $e'), backgroundColor: AppTheme.error),
+                          );
+                        }
+                      } finally {
+                        if (ctx.mounted) setDialogState(() => submitting = false);
+                      }
+                    },
+              child: submitting
+                  ? const SizedBox(
+                      height: 16, width: 16, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                  : const Text('Submit Appeal'),
+            ),
+          ],
+        ),
       ),
     );
   }

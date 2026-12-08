@@ -2,6 +2,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
+import '../models/app_user.dart';
+import '../models/demerit_appeal.dart';
 import '../models/demerit_log.dart';
 
 /// StockLink Demerit Point System Service
@@ -297,6 +299,80 @@ class DemeritService {
           .toList();
       logs.sort((a, b) => b.createdAt.compareTo(a.createdAt));
       return logs;
+    });
+  }
+
+  /// Submit an appeal request for demerit points removal.
+  Future<void> submitDemeritAppeal({
+    required AppUser user,
+    required String reason,
+  }) async {
+    final appealId = _uuid.v4();
+    final appealRef = _db.collection('demerit_appeals').doc(appealId);
+
+    await appealRef.set({
+      'userId': user.uid,
+      'userName': user.businessName.isNotEmpty ? user.businessName : user.displayName,
+      'userRole': user.role,
+      'userEmail': user.email,
+      'currentDemerits': user.demeritPoints,
+      'reason': reason.trim(),
+      'status': 'PENDING',
+      'adminNotes': '',
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  /// Process an appeal request review by Admin (Approve & remove points, or Reject).
+  Future<void> processAppealReview({
+    required String appealId,
+    required String userId,
+    required bool approve,
+    int pointsToRemove = 1,
+    String adminNotes = '',
+  }) async {
+    final appealRef = _db.collection('demerit_appeals').doc(appealId);
+    final status = approve ? 'APPROVED' : 'REJECTED';
+
+    await appealRef.set({
+      'status': status,
+      'adminNotes': adminNotes.trim(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+
+    if (approve && pointsToRemove > 0) {
+      await deductDemeritPoints(
+        userId: userId,
+        points: pointsToRemove,
+        reason: 'Demerit points removed via approved user appeal request.',
+        issuedBy: 'ADMIN_APPEAL_REVIEW',
+      );
+    }
+  }
+
+  /// Watch pending & historical demerit appeal requests for Admin.
+  Stream<List<DemeritAppeal>> watchAllDemeritAppeals() {
+    return _db.collection('demerit_appeals').snapshots().map((snapshot) {
+      final appeals = snapshot.docs
+          .map((doc) => DemeritAppeal.fromMap(doc.id, doc.data()))
+          .toList();
+      appeals.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      return appeals;
+    });
+  }
+
+  /// Watch demerit appeal requests submitted by a specific user.
+  Stream<List<DemeritAppeal>> watchUserDemeritAppeals(String userId) {
+    return _db
+        .collection('demerit_appeals')
+        .where('userId', isEqualTo: userId)
+        .snapshots()
+        .map((snapshot) {
+      final appeals = snapshot.docs
+          .map((doc) => DemeritAppeal.fromMap(doc.id, doc.data()))
+          .toList();
+      appeals.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      return appeals;
     });
   }
 }
