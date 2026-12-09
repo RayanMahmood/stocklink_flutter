@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../models/conduct_report.dart';
+import 'conduct_reports_screen.dart';
 import 'package:provider/provider.dart';
 
 import '../../theme/app_theme.dart';
@@ -12,10 +14,18 @@ import 'order_map_screen.dart';
 
 class OrdersScreen extends StatefulWidget {
   final VoidCallback? onBack;
+  final VoidCallback? onHome;
+  final VoidCallback? onTrack;
+  final VoidCallback? onProfile;
+  final int initialTab;
 
   const OrdersScreen({
     super.key,
     this.onBack,
+    this.onHome,
+    this.onTrack,
+    this.onProfile,
+    this.initialTab = 0,
   });
 
   @override
@@ -36,7 +46,7 @@ class _OrdersScreenState extends State<OrdersScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController = TabController(length: 3, initialIndex: widget.initialTab, vsync: this);
   }
 
   @override
@@ -337,8 +347,10 @@ class _OrdersScreenState extends State<OrdersScreen>
                 ),
                 const SizedBox(height: 14),
 
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                OverflowBar(
+                  alignment: MainAxisAlignment.spaceBetween,
+                  spacing: 8,
+                  overflowSpacing: 6,
                   children: [
                     Text('Date: ${Formatters.date(order.createdAt)}', style: const TextStyle(fontSize: 11.5, color: AppTheme.textMuted)),
                     Text('Fulfillment: ${order.fulfillment.toUpperCase()}', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: AppTheme.blue)),
@@ -375,15 +387,19 @@ class _OrdersScreenState extends State<OrdersScreen>
                   ),
                 )),
                 const Divider(height: 20),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                OverflowBar(
+                  alignment: MainAxisAlignment.spaceBetween,
+                  spacing: 8,
+                  overflowSpacing: 6,
                   children: [
                     const Text('Subtotal:', style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
                     Text(Formatters.money(order.subtotal), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
                   ],
                 ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                OverflowBar(
+                  alignment: MainAxisAlignment.spaceBetween,
+                  spacing: 8,
+                  overflowSpacing: 6,
                   children: [
                     const Text('Delivery Charges:', style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
                     Text(Formatters.money(order.deliveryCharge), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
@@ -446,6 +462,9 @@ class _OrdersScreenState extends State<OrdersScreen>
       String newStatus,
       String actionLabel,
       ) async {
+    if (_actionBusy) return;
+    final sheetRoute = ModalRoute.of(context);
+    final messenger = ScaffoldMessenger.of(context);
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -469,30 +488,35 @@ class _OrdersScreenState extends State<OrdersScreen>
       ),
     );
 
-    if (confirm != true) return;
+    if (confirm != true || !mounted || _actionBusy) return;
 
     setState(() => _actionBusy = true);
 
     try {
-      await _orderService.updateOrderStatus(order.id, newStatus);
-      if (context.mounted) {
-        Navigator.pop(context); // Close bottom sheet
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Order #${order.id.substring(0, 8).toUpperCase()} marked as ${newStatus.toUpperCase()}',
-            ),
-          ),
-        );
+      await _orderService.updateOrderStatus(
+        order.id,
+        newStatus,
+        expectedStatus: order.status,
+      );
+      var message = 'Order status updated to $newStatus.';
+      if (newStatus == 'confirmed' && order.fulfillment == 'delivery') {
+        message = 'Order confirmed. Assign a transporter from the order details.';
+        try {
+          final assigned = await _orderService.autoAssignCityTransporter(order.id, order.deliveryCity);
+          if (assigned != null) {
+            message = 'Order confirmed and dispatched to ${assigned.displayName}.';
+          }
+        } catch (_) {
+          // Confirmation is already persisted. Manual assignment can be retried.
+        }
       }
-    } catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to update order: $e'),
-            backgroundColor: Colors.red,
-          ),
-        );
+      if (context.mounted && sheetRoute?.isCurrent == true) Navigator.of(context).pop();
+      if (messenger.mounted) {
+        messenger.showSnackBar(SnackBar(content: Text(message)));
+      }
+    } catch (error) {
+      if (messenger.mounted) {
+        messenger.showSnackBar(SnackBar(content: Text('Failed to update order: $error')));
       }
     } finally {
       if (mounted) setState(() => _actionBusy = false);
@@ -793,7 +817,7 @@ class _OrdersScreenState extends State<OrdersScreen>
                                 fontWeight: FontWeight.bold,
                                 fontSize: 12.5,
                                 color: AppTheme.blue))
-                      else if (isSeller) ...[
+                      else if (isSeller && order.isConfirmed) ...[
                         SizedBox(
                           width: double.infinity,
                           child: ElevatedButton.icon(
@@ -862,8 +886,10 @@ class _OrdersScreenState extends State<OrdersScreen>
               )),
 
               const Divider(height: 28),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              OverflowBar(
+                alignment: MainAxisAlignment.spaceBetween,
+                spacing: 8,
+                overflowSpacing: 6,
                 children: [
                   const Text('Subtotal:',
                       style: TextStyle(color: AppTheme.textMuted)),
@@ -871,8 +897,10 @@ class _OrdersScreenState extends State<OrdersScreen>
                 ],
               ),
               const SizedBox(height: 4),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              OverflowBar(
+                alignment: MainAxisAlignment.spaceBetween,
+                spacing: 8,
+                overflowSpacing: 6,
                 children: [
                   const Text('Delivery Charge:',
                       style: TextStyle(color: AppTheme.textMuted)),
@@ -880,8 +908,10 @@ class _OrdersScreenState extends State<OrdersScreen>
                 ],
               ),
               const SizedBox(height: 8),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              OverflowBar(
+                alignment: MainAxisAlignment.spaceBetween,
+                spacing: 8,
+                overflowSpacing: 6,
                 children: [
                   const Text(
                     'Total:',
@@ -900,7 +930,7 @@ class _OrdersScreenState extends State<OrdersScreen>
               const SizedBox(height: 24),
 
               // Actions
-              _buildActionButtons(context, order, isSeller),
+              _buildActionButtons(ctx, order, isSeller),
             ],
           ),
         ),
@@ -910,8 +940,31 @@ class _OrdersScreenState extends State<OrdersScreen>
 
   Widget _buildActionButtons(
       BuildContext context, MarketOrder order, bool isSeller) {
+    final profile = context.read<SessionProvider>().profile;
+    final ownsOrder = profile?.uid == order.buyerId;
+    final canReportTransporter = profile?.role == 'company' &&
+        profile?.uid == order.sellerId &&
+        order.fulfillment == 'delivery' &&
+        order.transporterId.isNotEmpty &&
+        (order.isDispatched || order.isDelivered);
     return Column(
       children: [
+        if (ownsOrder && order.sellerId.isNotEmpty)
+          OutlinedButton.icon(
+            onPressed: () => showConductReportDialog(
+              context, orderId: order.id, kind: ConductReportKind.fraud,
+            ),
+            icon: const Icon(Icons.flag_outlined),
+            label: const Text('Report suspected fraud'),
+          ),
+        if (canReportTransporter)
+          OutlinedButton.icon(
+            onPressed: () => showConductReportDialog(
+              context, orderId: order.id, kind: ConductReportKind.transporter,
+            ),
+            icon: const Icon(Icons.flag_outlined),
+            label: const Text('Request transporter demerits'),
+          ),
         if (order.isPending || order.isConfirmed) ...[
           if (isSeller) ...[
             Row(
@@ -934,64 +987,23 @@ class _OrdersScreenState extends State<OrdersScreen>
                   child: ElevatedButton(
                     onPressed: _actionBusy
                         ? null
-                        : () async {
-                      if (order.isPending) {
-                        await _performOrderAction(
-                            context, order, 'confirmed', 'Confirm');
-                        if (order.fulfillment == 'delivery' &&
-                            context.mounted) {
-                          setState(() => _actionBusy = true);
-                          try {
-                            final assigned = await _orderService
-                                .autoAssignCityTransporter(
-                                order.id, order.deliveryCity);
-                            if (context.mounted) {
-                              if (assigned != null) {
-                                ScaffoldMessenger.of(context)
-                                    .showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                        'Order confirmed & automatically assigned to transporter ${assigned.displayName} (${assigned.city})!'),
-                                    backgroundColor: AppTheme.success,
-                                  ),
-                                );
-                              } else {
-                                _showAssignTransporterModal(
-                                    context, order);
-                              }
+                        : () {
+                            if (order.isPending) {
+                              _performOrderAction(context, order, 'confirmed', 'Confirm');
+                            } else if (order.fulfillment == 'delivery') {
+                              _showAssignTransporterModal(context, order);
+                            } else {
+                              _performOrderAction(context, order, 'dispatched', 'Dispatch');
                             }
-                          } catch (e) {
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context)
-                                  .showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                      'Auto-assignment notice: $e'),
-                                  backgroundColor: AppTheme.warning,
-                                ),
-                              );
-                              _showAssignTransporterModal(
-                                  context, order);
-                            }
-                          } finally {
-                            if (mounted) {
-                              setState(() => _actionBusy = false);
-                            }
-                          }
-                        }
-                      } else {
-                        await _performOrderAction(
-                            context, order, 'dispatched', 'Dispatch');
-                      }
-                    },
+                          },
                     child: Text(order.isPending
-                        ? 'Confirm & Auto-Assign'
-                        : 'Dispatch Order'),
+                        ? (order.fulfillment == 'delivery' ? 'Confirm & Assign' : 'Confirm')
+                        : (order.fulfillment == 'delivery' ? 'Assign transporter' : 'Dispatch Order')),
                   ),
                 ),
               ],
             ),
-          ] else ...[
+          ] else if (order.isPending) ...[
             // Buyer cancellation
             SizedBox(
               width: double.infinity,
@@ -1029,8 +1041,7 @@ class _OrdersScreenState extends State<OrdersScreen>
 
         const SizedBox(height: 12),
 
-        // Delete / Remove Order button
-        SizedBox(
+        if (profile?.role == 'admin') SizedBox(
           width: double.infinity,
           child: TextButton.icon(
             onPressed:
@@ -1310,13 +1321,7 @@ class _OrdersScreenState extends State<OrdersScreen>
                 icon: Icons.home_rounded,
                 label: 'Home',
                 selected: false,
-                onTap: () {
-                  if (widget.onBack != null) {
-                    widget.onBack!();
-                  } else if (Navigator.canPop(context)) {
-                    Navigator.pop(context);
-                  }
-                },
+                onTap: widget.onHome ?? widget.onBack ?? () => Navigator.maybePop(context),
               ),
               _buildNavItem(
                 icon: Icons.receipt_long_rounded,
@@ -1325,16 +1330,16 @@ class _OrdersScreenState extends State<OrdersScreen>
                 onTap: () {},
               ),
               _buildNavItem(
-                icon: Icons.shopping_cart_outlined,
+                icon: Icons.map_outlined,
                 label: 'Track',
                 selected: false,
-                onTap: () => Navigator.pushNamed(context, '/map'),
+                onTap: widget.onTrack ?? () => Navigator.pushNamed(context, '/map'),
               ),
               _buildNavItem(
                 icon: Icons.person_outline_rounded,
                 label: 'Profile',
                 selected: false,
-                onTap: () => Navigator.pushNamed(context, '/profile'),
+                onTap: widget.onProfile ?? () => Navigator.pushNamed(context, '/profile'),
               ),
             ],
           ),

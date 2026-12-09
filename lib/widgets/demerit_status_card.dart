@@ -103,7 +103,10 @@ class DemeritStatusCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(
                           '$points / 5 Demerit Points',
@@ -113,7 +116,6 @@ class DemeritStatusCard extends StatelessWidget {
                             color: AppTheme.navy,
                           ),
                         ),
-                        const SizedBox(width: 6),
                         Container(
                           padding: const EdgeInsets.symmetric(
                               horizontal: 8, vertical: 3),
@@ -226,15 +228,9 @@ class DemeritStatusCard extends StatelessWidget {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
+          scrollable: true,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: const Row(
-            children: [
-              Icon(Icons.gavel_rounded, color: AppTheme.blue),
-              SizedBox(width: 10),
-              Text('Demerit Penalty Appeal',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-            ],
-          ),
+          title: const Text('Demerit penalty appeal'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -247,6 +243,7 @@ class DemeritStatusCard extends StatelessWidget {
               TextField(
                 controller: controller,
                 maxLines: 4,
+                maxLength: 1000,
                 decoration: InputDecoration(
                   hintText: 'Provide detailed justification, order IDs, or dispute context...',
                   hintStyle: const TextStyle(fontSize: 11.5, color: AppTheme.textMuted),

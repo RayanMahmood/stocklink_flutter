@@ -302,8 +302,10 @@ class _LoginScreenState extends State<LoginScreen> {
                         const SizedBox(height: 5),
 
                         // REMEMBER ME AND FORGOT PASSWORD
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        OverflowBar(
+                          alignment: MainAxisAlignment.spaceBetween,
+                          spacing: 8,
+                          overflowSpacing: 6,
                           children: [
                             GestureDetector(
                               onTap: () {

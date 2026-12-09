@@ -10,6 +10,8 @@ class MarketOrder {
     this.fulfillment = 'pickup',
     this.deliveryAddress = '',
     this.deliveryCity = 'Islamabad',
+    this.deliveryLatitude = 0.0,
+    this.deliveryLongitude = 0.0,
     this.subtotal = 0.0,
     this.deliveryCharge = 0.0,
     this.buyerName = '',
@@ -33,6 +35,8 @@ class MarketOrder {
   final String fulfillment;
   final String deliveryAddress;
   final String deliveryCity;
+  final double deliveryLatitude;
+  final double deliveryLongitude;
   final double subtotal;
   final double deliveryCharge;
   final String buyerName;
@@ -69,6 +73,16 @@ class MarketOrder {
         fulfillment: map['fulfillment'] as String? ?? 'pickup',
         deliveryAddress: map['deliveryAddress'] as String? ?? '',
         deliveryCity: map['deliveryCity'] as String? ?? 'Islamabad',
+        deliveryLatitude: (map['deliveryLatitude'] as num? ??
+                map['deliveryLat'] as num? ??
+                map['latitude'] as num? ??
+                0.0)
+            .toDouble(),
+        deliveryLongitude: (map['deliveryLongitude'] as num? ??
+                map['deliveryLng'] as num? ??
+                map['longitude'] as num? ??
+                0.0)
+            .toDouble(),
         buyerName: map['buyerName'] as String? ?? '',
         buyerPhone: map['buyerPhone'] as String? ?? '',
         buyerBusinessName: map['buyerBusinessName'] as String? ?? '',
@@ -88,6 +102,8 @@ class MarketOrder {
         'fulfillment': fulfillment,
         'deliveryAddress': deliveryAddress,
         'deliveryCity': deliveryCity,
+        'deliveryLatitude': deliveryLatitude,
+        'deliveryLongitude': deliveryLongitude,
         'items': items,
         'buyerName': buyerName,
         'buyerPhone': buyerPhone,

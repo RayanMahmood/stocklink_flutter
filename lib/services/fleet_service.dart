@@ -1,76 +1,58 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:flutter/foundation.dart';
 
-import '../models/fleet_model.dart';
 import '../models/app_user.dart';
+import '../models/fleet_model.dart';
+import 'audit_service.dart';
 import 'demerit_service.dart';
 
 class FleetService {
-  static final FleetService _instance = FleetService._internal();
-  factory FleetService() => _instance;
-  FleetService._internal();
+  final _db = FirebaseFirestore.instance;
+  final _audit = AuditService();
+  final _demerits = DemeritService();
 
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
-  final DemeritService _demeritService = DemeritService();
+  CollectionReference<Map<String, dynamic>> get _vehicles =>
+      _db.collection('fleet_vehicles');
+  CollectionReference<Map<String, dynamic>> get _maintenance =>
+      _db.collection('fleet_maintenance');
+  CollectionReference<Map<String, dynamic>> get _users =>
+      _db.collection('users');
 
-  CollectionReference<Map<String, dynamic>> get _vehiclesRef =>
-      _firestore.collection('fleet_vehicles');
-
-  CollectionReference<Map<String, dynamic>> get _tripsRef =>
-      _firestore.collection('fleet_trips');
-
-  CollectionReference<Map<String, dynamic>> get _maintenanceRef =>
-      _firestore.collection('fleet_maintenance');
-
-  CollectionReference<Map<String, dynamic>> get _usersRef =>
-      _firestore.collection('users');
-
-  /// Real-time stream of all fleet vehicles
-  Stream<List<FleetVehicle>> watchFleetVehicles() {
-    return _vehiclesRef.snapshots().map((snapshot) {
-      if (snapshot.docs.isEmpty) {
-        // Asynchronously seed initial demo vehicles if empty
-        seedDemoFleetData();
-        return [];
-      }
-      return snapshot.docs
+  Stream<List<FleetVehicle>> watchFleetVehicles() =>
+      _vehicles.snapshots().map((snapshot) => snapshot.docs
           .map((doc) => FleetVehicle.fromMap(doc.id, doc.data()))
-          .toList();
-    });
-  }
+          .toList()
+        ..sort((a, b) => a.plateNumber.compareTo(b.plateNumber)));
 
-  /// Real-time stream of transporters/drivers in the system
-  Stream<List<AppUser>> watchTransporters() {
-    return _usersRef
-        .where('role', isEqualTo: 'transporter')
-        .snapshots()
-        .map((snapshot) {
-      return snapshot.docs
+  Stream<List<AppUser>> watchTransporters() => _users
+      .where('role', isEqualTo: 'transporter')
+      .snapshots()
+      .map((snapshot) => snapshot.docs
           .map((doc) => AppUser.fromMap(doc.id, doc.data()))
-          .toList();
-    });
-  }
+          .toList());
 
-  /// Single vehicle watcher
-  Stream<FleetVehicle?> watchVehicleById(String vehicleId) {
-    return _vehiclesRef.doc(vehicleId).snapshots().map((doc) {
-      if (!doc.exists || doc.data() == null) return null;
-      return FleetVehicle.fromMap(doc.id, doc.data()!);
-    });
-  }
-
-  /// Add a new vehicle
   Future<String> addVehicle(FleetVehicle vehicle) async {
-    final docRef = await _vehiclesRef.add(vehicle.toMap());
-    return docRef.id;
+    final plate = vehicle.plateNumber.trim().toUpperCase();
+    final key = plate.replaceAll(RegExp(r'[^A-Z0-9]'), '');
+    if (key.isEmpty ||
+        vehicle.vehicleModel.trim().isEmpty ||
+        !vehicle.capacityKg.isFinite ||
+        vehicle.capacityKg <= 0) {
+      throw ArgumentError('Enter a plate, model and positive capacity.');
+    }
+    final ref = _vehicles.doc(key);
+    final legacy =
+        await _vehicles.where('plateNumber', isEqualTo: plate).limit(1).get();
+    if (legacy.docs.isNotEmpty) throw StateError('This plate already exists.');
+    await _db.runTransaction((tx) async {
+      if ((await tx.get(ref)).exists) {
+        throw StateError('This plate already exists.');
+      }
+      tx.set(ref, vehicle.copyWith(plateNumber: plate).toMap());
+      _audit.recordInTransaction(tx, 'FLEET_VEHICLE_ADDED', 'Added $plate');
+    });
+    return ref.id;
   }
 
-  /// Update existing vehicle details
-  Future<void> updateVehicle(FleetVehicle vehicle) async {
-    await _vehiclesRef.doc(vehicle.id).update(vehicle.toMap());
-  }
-
-  /// Update vehicle operational status & GPS coordinates
   Future<void> updateVehicleStatus(
     String vehicleId,
     String newStatus, {
@@ -79,209 +61,179 @@ class FleetService {
     int? fuelLevel,
     double? speed,
   }) async {
-    final updates = <String, dynamic>{
-      'status': newStatus,
-      'lastUpdated': DateTime.now().toIso8601String(),
-    };
-    if (lat != null) updates['currentLatitude'] = lat;
-    if (lng != null) updates['currentLongitude'] = lng;
-    if (fuelLevel != null) updates['fuelLevelPercent'] = fuelLevel;
-    if (speed != null) updates['speedKmH'] = speed;
-
-    await _vehiclesRef.doc(vehicleId).update(updates);
+    if (!['available', 'in_transit', 'maintenance', 'idle']
+            .contains(newStatus) ||
+        (lat != null && (!lat.isFinite || lat.abs() > 90)) ||
+        (lng != null && (!lng.isFinite || lng.abs() > 180)) ||
+        (speed != null && (!speed.isFinite || speed < 0)) ||
+        (fuelLevel != null && (fuelLevel < 0 || fuelLevel > 100))) {
+      throw ArgumentError('Enter valid coordinates, speed and fuel level.');
+    }
+    final ref = _vehicles.doc(vehicleId);
+    await _db.runTransaction((tx) async {
+      final vehicle = await _readVehicle(tx, ref);
+      if (newStatus == 'in_transit' && vehicle.assignedDriverUid.isEmpty) {
+        throw StateError(
+            'Assign a driver before marking a vehicle in transit.');
+      }
+      tx.update(ref, {
+        'status': newStatus,
+        'lastUpdated': DateTime.now().toIso8601String(),
+        if (lat != null) 'currentLatitude': lat,
+        if (lng != null) 'currentLongitude': lng,
+        if (fuelLevel != null) 'fuelLevelPercent': fuelLevel,
+        if (speed != null) 'speedKmH': speed,
+      });
+      _audit.recordInTransaction(tx, 'FLEET_STATUS_UPDATED',
+          '${vehicle.plateNumber}: ${vehicle.status} → $newStatus');
+    });
   }
 
-  /// Assign or reassign driver to a vehicle
   Future<void> assignDriver({
     required String vehicleId,
     required String driverUid,
-    required String driverName,
-    required String driverPhone,
   }) async {
-    await _vehiclesRef.doc(vehicleId).update({
-      'assignedDriverUid': driverUid,
-      'assignedDriverName': driverName,
-      'assignedDriverPhone': driverPhone,
-      'lastUpdated': DateTime.now().toIso8601String(),
-    });
-
-    // Also update driver's user document with assigned vehicle info if applicable
-    if (driverUid.isNotEmpty) {
-      final vDoc = await _vehiclesRef.doc(vehicleId).get();
-      if (vDoc.exists) {
-        final plate = vDoc.data()?['plateNumber'] as String? ?? '';
-        final model = vDoc.data()?['vehicleModel'] as String? ?? '';
-        await _usersRef.doc(driverUid).update({
-          'vehicleNumber': plate,
-          'vehicleModel': model,
-        }).catchError((e) => debugPrint('Error updating user vehicle info: $e'));
+    final ref = _vehicles.doc(vehicleId);
+    final driverRef = _users.doc(driverUid);
+    await _db.runTransaction((tx) async {
+      final vehicle = await _readVehicle(tx, ref);
+      if (vehicle.isInTransit) {
+        throw StateError('End transit before changing the driver.');
       }
-    }
-  }
-
-  /// Assign order/trip to a vehicle
-  Future<void> assignOrderToVehicle({
-    required String vehicleId,
-    required String orderId,
-    required String origin,
-    required String destination,
-  }) async {
-    final vDoc = await _vehiclesRef.doc(vehicleId).get();
-    if (!vDoc.exists) return;
-    final vehicle = FleetVehicle.fromMap(vDoc.id, vDoc.data()!);
-
-    await _vehiclesRef.doc(vehicleId).update({
-      'activeOrderId': orderId,
-      'status': 'in_transit',
-      'lastUpdated': DateTime.now().toIso8601String(),
+      final driverDoc = await tx.get(driverRef);
+      final data = driverDoc.data();
+      if (data == null ||
+          data['role'] != 'transporter' ||
+          data['approvalStatus'] != 'approved') {
+        throw StateError('Select an approved transporter.');
+      }
+      final assignedVehicle = data['fleetVehicleId'];
+      if (assignedVehicle is String &&
+          assignedVehicle.isNotEmpty &&
+          assignedVehicle != vehicleId) {
+        throw StateError('This driver is already assigned to another vehicle.');
+      }
+      final oldDriver = await _readOtherDriver(tx, vehicle, driverUid);
+      if (oldDriver?.data()?['fleetVehicleId'] == vehicleId) {
+        tx.update(oldDriver!.reference, _unassignedVehicle);
+      }
+      final driver = AppUser.fromMap(driverUid, data);
+      tx.update(ref, {
+        'assignedDriverUid': driverUid,
+        'assignedDriverName': driver.displayName,
+        'assignedDriverPhone': driver.phone,
+        'lastUpdated': DateTime.now().toIso8601String(),
+      });
+      tx.update(driverRef, {
+        'fleetVehicleId': vehicleId,
+        'vehicleNumber': vehicle.plateNumber,
+        'vehicleModel': vehicle.vehicleModel,
+      });
+      _audit.recordInTransaction(tx, 'FLEET_DRIVER_ASSIGNED',
+          'Assigned ${driver.displayName} to ${vehicle.plateNumber}');
     });
-
-    final trip = FleetTrip(
-      id: '',
-      vehicleId: vehicleId,
-      driverUid: vehicle.assignedDriverUid,
-      driverName: vehicle.assignedDriverName,
-      orderId: orderId,
-      origin: origin,
-      destination: destination,
-      status: 'in_transit',
-      startTime: DateTime.now(),
-    );
-
-    await _tripsRef.add(trip.toMap());
   }
 
-  /// Record maintenance log for a vehicle
+  Future<void> unassignDriver(String vehicleId) async {
+    final ref = _vehicles.doc(vehicleId);
+    await _db.runTransaction((tx) async {
+      final vehicle = await _readVehicle(tx, ref);
+      if (vehicle.isInTransit)
+        throw StateError('End transit before removing the driver.');
+      if (vehicle.assignedDriverUid.isEmpty) return;
+      final driver = await _readOtherDriver(tx, vehicle, '');
+      if (driver?.data()?['fleetVehicleId'] == vehicleId) {
+        tx.update(driver!.reference, _unassignedVehicle);
+      }
+      tx.update(ref, {
+        'assignedDriverUid': '',
+        'assignedDriverName': '',
+        'assignedDriverPhone': '',
+        'lastUpdated': DateTime.now().toIso8601String(),
+      });
+      _audit.recordInTransaction(tx, 'FLEET_DRIVER_UNASSIGNED',
+          'Removed ${vehicle.assignedDriverName} from ${vehicle.plateNumber}');
+    });
+  }
+
+  static const _unassignedVehicle = {
+    'fleetVehicleId': '',
+    'vehicleNumber': '',
+    'vehicleModel': '',
+  };
+
+  Future<DocumentSnapshot<Map<String, dynamic>>?> _readOtherDriver(
+    Transaction tx,
+    FleetVehicle vehicle,
+    String newDriver,
+  ) async {
+    final previous = vehicle.assignedDriverUid;
+    return previous.isEmpty || previous == newDriver
+        ? null
+        : await tx.get(_users.doc(previous));
+  }
+
+  Future<FleetVehicle> _readVehicle(
+    Transaction tx,
+    DocumentReference<Map<String, dynamic>> ref,
+  ) async {
+    final data = (await tx.get(ref)).data();
+    if (data == null) throw StateError('Vehicle no longer exists.');
+    return FleetVehicle.fromMap(ref.id, data);
+  }
+
   Future<void> addMaintenanceLog(FleetMaintenanceLog log) async {
-    await _maintenanceRef.add(log.toMap());
-    await _vehiclesRef.doc(log.vehicleId).update({
-      'status': 'maintenance',
-      'lastMaintenanceDate': log.servicedAt.toIso8601String(),
-      'lastUpdated': DateTime.now().toIso8601String(),
+    if (!log.cost.isFinite || log.cost < 0) {
+      throw ArgumentError('Enter a non-negative maintenance cost.');
+    }
+    final ref = _vehicles.doc(log.vehicleId);
+    final logRef = _maintenance.doc();
+    await _db.runTransaction((tx) async {
+      final vehicle = await _readVehicle(tx, ref);
+      if (vehicle.isInTransit)
+        throw StateError('End transit before logging maintenance.');
+      tx.set(logRef, {...log.toMap(), 'vehiclePlate': vehicle.plateNumber});
+      tx.update(ref, {
+        'status': 'maintenance',
+        'lastMaintenanceDate': log.servicedAt.toIso8601String(),
+        'lastUpdated': DateTime.now().toIso8601String(),
+      });
+      _audit.recordInTransaction(tx, 'FLEET_MAINTENANCE_RECORDED',
+          '${log.serviceType} for ${vehicle.plateNumber}');
     });
   }
 
-  /// Stream of maintenance logs for a vehicle (or all if vehicleId is null)
-  Stream<List<FleetMaintenanceLog>> watchMaintenanceLogs([String? vehicleId]) {
-    Query<Map<String, dynamic>> query = _maintenanceRef;
-    if (vehicleId != null && vehicleId.isNotEmpty) {
-      query = query.where('vehicleId', isEqualTo: vehicleId);
-    }
-    return query.snapshots().map((snapshot) {
-      return snapshot.docs
+  Stream<List<FleetMaintenanceLog>> watchMaintenanceLogs() =>
+      _maintenance.snapshots().map((snapshot) => snapshot.docs
           .map((doc) => FleetMaintenanceLog.fromMap(doc.id, doc.data()))
           .toList()
-        ..sort((a, b) => b.servicedAt.compareTo(a.servicedAt));
-    });
-  }
+        ..sort((a, b) => b.servicedAt.compareTo(a.servicedAt)));
 
-  /// Issue driver late delivery / violation penalty via DemeritService
   Future<void> issueDriverPenalty({
     required String driverUid,
     required String driverName,
     required String reason,
-    double salaryDeduction = 0.0,
-    String issuedBy = 'ADMIN_FLEET_MONITOR',
+    double salaryDeduction = 0,
   }) async {
-    await _demeritService.issueDemeritPoints(
-      userId: driverUid,
-      points: 1,
-      reason: salaryDeduction > 0
-          ? '$reason (Salary Cut: PKR ${salaryDeduction.toStringAsFixed(0)})'
-          : reason,
-      issuedBy: issuedBy,
-    );
-  }
-
-  /// Seeds initial demo fleet vehicles if collection is empty
-  Future<void> seedDemoFleetData() async {
-    try {
-      final snapshot = await _vehiclesRef.limit(1).get();
-      if (snapshot.docs.isNotEmpty) return;
-
-      final initialVehicles = [
-        FleetVehicle(
-          id: 'v_isuzu_1',
-          plateNumber: 'ISB-3421',
-          vehicleModel: 'Isuzu 3-Ton Truck',
-          vehicleType: 'Truck',
-          capacityKg: 3500.0,
-          status: 'in_transit',
-          assignedDriverUid: 'driver_kamran',
-          assignedDriverName: 'Kamran Khan',
-          assignedDriverPhone: '+92 301 5554321',
-          currentCity: 'Islamabad',
-          currentLatitude: 33.6844,
-          currentLongitude: 73.0479,
-          speedKmH: 45.0,
-          fuelLevelPercent: 78,
-          activeOrderId: 'ORD-40291',
-          lastMaintenanceDate: DateTime.now().subtract(const Duration(days: 12)),
-          lastUpdated: DateTime.now(),
-        ),
-        FleetVehicle(
-          id: 'v_master_2',
-          plateNumber: 'LHR-8890',
-          vehicleModel: 'Master 1-Ton Van',
-          vehicleType: 'Van',
-          capacityKg: 1200.0,
-          status: 'available',
-          assignedDriverUid: 'driver_tariq',
-          assignedDriverName: 'Tariq Ahmed',
-          assignedDriverPhone: '+92 321 4441122',
-          currentCity: 'Lahore',
-          currentLatitude: 31.5204,
-          currentLongitude: 74.3587,
-          speedKmH: 0.0,
-          fuelLevelPercent: 92,
-          lastMaintenanceDate: DateTime.now().subtract(const Duration(days: 5)),
-          lastUpdated: DateTime.now(),
-        ),
-        FleetVehicle(
-          id: 'v_porter_3',
-          plateNumber: 'KHI-5541',
-          vehicleModel: 'Hyundai Porter Pickup',
-          vehicleType: 'Pickup',
-          capacityKg: 1800.0,
-          status: 'in_transit',
-          assignedDriverUid: 'driver_ali',
-          assignedDriverName: 'Ali Hassan',
-          assignedDriverPhone: '+92 300 9988776',
-          currentCity: 'Karachi',
-          currentLatitude: 24.8607,
-          currentLongitude: 67.0011,
-          speedKmH: 58.0,
-          fuelLevelPercent: 64,
-          activeOrderId: 'ORD-30112',
-          lastMaintenanceDate: DateTime.now().subtract(const Duration(days: 20)),
-          lastUpdated: DateTime.now(),
-        ),
-        FleetVehicle(
-          id: 'v_hino_4',
-          plateNumber: 'RAW-1204',
-          vehicleModel: 'Hino 5-Ton Heavy Cargo',
-          vehicleType: 'Heavy Truck',
-          capacityKg: 5000.0,
-          status: 'maintenance',
-          assignedDriverUid: '',
-          assignedDriverName: 'Unassigned',
-          assignedDriverPhone: '',
-          currentCity: 'Rawalpindi',
-          currentLatitude: 33.5989,
-          currentLongitude: 73.0441,
-          speedKmH: 0.0,
-          fuelLevelPercent: 40,
-          lastMaintenanceDate: DateTime.now(),
-          lastUpdated: DateTime.now(),
-        ),
-      ];
-
-      for (final v in initialVehicles) {
-        await _vehiclesRef.doc(v.id).set(v.toMap());
-      }
-      debugPrint('Demo fleet vehicles seeded successfully.');
-    } catch (e) {
-      debugPrint('Error seeding fleet data: $e');
+    if (driverUid.isEmpty ||
+        reason.trim().isEmpty ||
+        !salaryDeduction.isFinite ||
+        salaryDeduction < 0) {
+      throw ArgumentError(
+          'Enter a driver, a reason and a non-negative deduction.');
     }
+    final details = salaryDeduction > 0
+        ? '$reason (Recorded deduction: PKR ${salaryDeduction.toStringAsFixed(0)})'
+        : reason;
+    await _demerits.issueDemeritPoints(
+      userId: driverUid,
+      reason: details,
+      issuedBy: 'ADMIN_FLEET_MONITOR',
+      recordAudit: (tx) => _audit.recordInTransaction(
+        tx,
+        'FLEET_DRIVER_PENALTY',
+        '$driverName: $details',
+      ),
+    );
   }
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/responsive_layout.dart';
 import 'package:provider/provider.dart';
 
 import '../../providers/session_provider.dart';
@@ -201,9 +202,6 @@ class _InventoryScreenState extends State<InventoryScreen> {
     final session = context.watch<SessionProvider>();
     final sellerUid = session.profile?.uid ?? '';
 
-    final screenWidth = MediaQuery.of(context).size.width;
-    final crossAxisCount = screenWidth > 900 ? 4 : (screenWidth > 600 ? 3 : 2);
-    final childAspectRatio = screenWidth < 360 ? 0.60 : (screenWidth < 420 ? 0.65 : 0.70);
 
     return Scaffold(
       appBar: AppBar(
@@ -237,8 +235,10 @@ class _InventoryScreenState extends State<InventoryScreen> {
               ),
               const SizedBox(height: 16),
 
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              OverflowBar(
+                alignment: MainAxisAlignment.spaceBetween,
+                spacing: 8,
+                overflowSpacing: 6,
                 children: [
                   const Text(
                     'Active Stock Items',
@@ -322,12 +322,11 @@ class _InventoryScreenState extends State<InventoryScreen> {
 
                     return GridView.builder(
                       itemCount: filteredInventory.length,
-                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: crossAxisCount,
-                        crossAxisSpacing: 14,
-                        mainAxisSpacing: 14,
-                        childAspectRatio: childAspectRatio,
-                      ),
+                      gridDelegate: ProductGridLayout(
+                              textScaler: MediaQuery.textScalerOf(context),
+                              spacing: 14,
+                              baseHeight: 260,
+                            ),
                       itemBuilder: (context, index) {
                         final item = filteredInventory[index];
                         final isLowStock = item.stockCount < 50;
@@ -362,9 +361,10 @@ class _InventoryScreenState extends State<InventoryScreen> {
                                 const SizedBox(height: 8),
 
                                 // Status Badge
-                                Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
+                                OverflowBar(
+                                  alignment: MainAxisAlignment.spaceBetween,
+                                  spacing: 8,
+                                  overflowSpacing: 6,
                                   children: [
                                     Container(
                                       padding: const EdgeInsets.symmetric(

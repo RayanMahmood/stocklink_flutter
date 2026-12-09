@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'responsive_layout.dart';
+import '../screens/shared/conduct_reports_screen.dart';
 import 'package:provider/provider.dart';
 import '../theme/app_theme.dart';
 import '../models/models.dart';
@@ -448,6 +450,25 @@ class DashboardShell extends StatelessWidget {
             ),
             const Divider(),
 
+            if (onNavigate != null)
+              ListTile(
+                leading: const Icon(Icons.notifications_outlined),
+                title: const Text('Notifications'),
+                onTap: () {
+                  Navigator.pop(context);
+                  onNavigate?.call('/notifications');
+                },
+              ),
+            if (role != UserRole.admin)
+              ListTile(
+                leading: const Icon(Icons.shield_outlined),
+                title: const Text('Demerits and reports'),
+                onTap: () {
+                  Navigator.pop(context);
+                  openDemeritAccount(context);
+                },
+              ),
+
             // Logout Drawer Button
             ListTile(
               leading: const Icon(Icons.logout_rounded, color: AppTheme.error),
@@ -475,10 +496,11 @@ class DashboardShell extends StatelessWidget {
       drawer: _buildDrawer(context),
       backgroundColor: AppTheme.background,
       body: SafeArea(
-        child: Column(
-          children: [
+        child: NestedScrollView(
+          headerSliverBuilder: (context, _) => [
             // Modern Header Gradient Banner with Menu Icon & Logout Action
-            Padding(
+            SliverToBoxAdapter(
+                child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
               child: Container(
                 padding: const EdgeInsets.all(20),
@@ -518,34 +540,31 @@ class DashboardShell extends StatelessWidget {
                                 },
                               ),
                               const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 8, vertical: 4),
-                                decoration: BoxDecoration(
-                                  color: const Color(0x40FFFFFF),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Text(
-                                  role.shortTag,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 0.8,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              Flexible(
-                                child: Text(
-                                  '👤 $userName',
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      role.shortTag,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: 0.8,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      userName,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ],
@@ -553,35 +572,11 @@ class DashboardShell extends StatelessWidget {
                         ),
                         const SizedBox(width: 8),
 
-                        // Top Right Logout Button with Confirmation Dialog
-                        InkWell(
-                          onTap: () => _confirmLogout(context),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 6),
-                            decoration: BoxDecoration(
-                              color: const Color(0x33FFFFFF),
-                              borderRadius: BorderRadius.circular(10),
-                              border:
-                                  Border.all(color: const Color(0x4DFFFFFF)),
-                            ),
-                            child: const Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Icons.logout_rounded,
-                                    color: Colors.white, size: 16),
-                                SizedBox(width: 6),
-                                Text(
-                                  'Logout',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 12.5,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
+                        IconButton(
+                          tooltip: 'Logout',
+                          onPressed: () => _confirmLogout(context),
+                          icon: const Icon(Icons.logout_rounded,
+                              color: Colors.white),
                         ),
                       ],
                     ),
@@ -606,36 +601,32 @@ class DashboardShell extends StatelessWidget {
                   ],
                 ),
               ),
-            ),
+            )),
 
             // Stat Cards Row
             if (stats.isNotEmpty) ...[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                child: Row(
-                  children: stats
-                      .map((statWidget) => Expanded(child: statWidget))
-                      .toList(),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                  child: ResponsiveTiles(children: stats),
                 ),
               ),
             ],
 
             // Live Demerit Points & Account Ban Warning Card for Penalized Accounts
             if (user != null && (user.demeritPoints > 0 || user.isBanned)) ...[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                child: DemeritStatusCard(user: user, compact: true),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                  child: DemeritStatusCard(user: user, compact: true),
+                ),
               ),
             ],
-
-            // Main Body Content
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: body,
-              ),
-            ),
           ],
+          body: Padding(
+            padding: const EdgeInsets.all(16),
+            child: body,
+          ),
         ),
       ),
 

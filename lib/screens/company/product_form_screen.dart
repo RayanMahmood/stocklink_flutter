@@ -13,7 +13,13 @@ import '../../widgets/category_picker_field.dart';
 
 class ProductFormScreen extends StatefulWidget {
   final Product? initialProduct;
-  const ProductFormScreen({super.key, this.initialProduct});
+  final VoidCallback? onBack;
+
+  const ProductFormScreen({
+    super.key,
+    this.initialProduct,
+    this.onBack,
+  });
 
   @override
   State<ProductFormScreen> createState() => _ProductFormScreenState();
@@ -228,6 +234,17 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Add Product to Marketplace'),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded),
+          tooltip: 'Back to previous screen',
+          onPressed: () {
+            if (widget.onBack != null) {
+              widget.onBack!();
+            } else if (Navigator.canPop(context)) {
+              Navigator.pop(context);
+            }
+          },
+        ),
       ),
       body: SafeArea(
         child: Form(
@@ -394,6 +411,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
 
               // Selling Unit Dropdown
               DropdownButtonFormField<String>(
+                isExpanded: true,
                 initialValue: _unit,
                 decoration: const InputDecoration(
                   labelText: 'Product Unit *',

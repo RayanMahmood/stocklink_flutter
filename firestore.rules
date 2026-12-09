@@ -181,8 +181,178 @@ service cloud.firestore {
     }
 
     // SYSTEM AUDIT LOGS
+    // Fleet records contain internal vehicle, driver and servicing data.
+    function canManageFleetAndAudit() {
+      return signedIn() && (
+        request.auth.token.get('admin', false) == true
+        || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        || (request.auth.token.get('email', '') == 'admin@stocklink.com'
+            && request.auth.token.get('email_verified', false) == true)
+      );
+    }
+
+    function validAuditEntry(data) {
+      return data.keys().hasOnly(['action', 'details', 'actorUid', 'createdAt'])
+        && data.action is string && data.action.size() > 0 && data.action.size() <= 100
+        && data.details is string && data.details.size() <= 4000
+        && data.actorUid == request.auth.uid && data.createdAt == request.time;
+    }
+
     match /audit_logs/{logId} {
-      allow read, write: if signedIn();
+      allow read: if canManageFleetAndAudit();
+      allow create: if canManageFleetAndAudit() && validAuditEntry(request.resource.data);
+    }
+
+    function validFleetVehicle(data) {
+      return data.keys().hasOnly([
+          'plateNumber', 'vehicleModel', 'vehicleType', 'capacityKg', 'status',
+          'assignedDriverUid', 'assignedDriverName', 'assignedDriverPhone', 'currentCity',
+          'currentLatitude', 'currentLongitude', 'speedKmH', 'fuelLevelPercent',
+          'activeOrderId', 'lastMaintenanceDate', 'lastUpdated'
+        ])
+        && data.plateNumber is string && data.plateNumber.size() > 0 && data.plateNumber.size() <= 32
+        && data.vehicleModel is string && data.vehicleModel.size() > 0 && data.vehicleModel.size() <= 120
+        && data.vehicleType is string && data.vehicleType.size() <= 50
+        && data.capacityKg is number && data.capacityKg > 0 && data.capacityKg <= 1000000
+        && data.status in ['available', 'in_transit', 'maintenance', 'idle']
+        && data.assignedDriverUid is string && data.assignedDriverUid.size() <= 128
+        && data.assignedDriverName is string && data.assignedDriverName.size() <= 200
+        && data.assignedDriverPhone is string && data.assignedDriverPhone.size() <= 80
+        && data.currentCity is string && data.currentCity.size() <= 120
+        && data.currentLatitude is number && data.currentLatitude >= -90 && data.currentLatitude <= 90
+        && data.currentLongitude is number && data.currentLongitude >= -180 && data.currentLongitude <= 180
+        && data.speedKmH is number && data.speedKmH >= 0 && data.speedKmH <= 350
+        && data.fuelLevelPercent is int && data.fuelLevelPercent >= 0 && data.fuelLevelPercent <= 100
+        && data.activeOrderId is string && data.activeOrderId.size() <= 150
+        && (data.lastMaintenanceDate == null || data.lastMaintenanceDate is string)
+        && data.lastUpdated is string && data.lastUpdated.size() <= 40;
+    }
+
+    match /fleet_vehicles/{vehicleId} {
+      allow read: if canManageFleetAndAudit();
+      allow create: if canManageFleetAndAudit() && validFleetVehicle(request.resource.data);
+      allow update: if canManageFleetAndAudit() && validFleetVehicle(request.resource.data)
+        && resource.data.plateNumber == request.resource.data.plateNumber;
+    }
+
+    function validMaintenanceLog(data) {
+      let vehicle = getAfter(/databases/$(database)/documents/fleet_vehicles/$(data.vehicleId));
+      return data.keys().hasOnly([
+          'vehicleId', 'vehiclePlate', 'serviceType', 'cost', 'servicedAt', 'notes', 'performedBy'
+        ])
+        && data.vehicleId is string && data.vehicleId.size() > 0
+        && data.vehiclePlate == vehicle.data.plateNumber && vehicle.data.status == 'maintenance'
+        && data.serviceType is string && data.serviceType.size() > 0 && data.serviceType.size() <= 100
+        && data.cost is number && data.cost >= 0 && data.cost <= 1000000000
+        && data.servicedAt is string && data.servicedAt.size() <= 40
+        && data.notes is string && data.notes.size() <= 4000
+        && data.performedBy is string && data.performedBy.size() <= 200;
+    }
+
+    match /fleet_maintenance/{logId} {
+      allow read: if canManageFleetAndAudit();
+      allow create: if canManageFleetAndAudit() && validMaintenanceLog(request.resource.data);
+    }
+
+    // Order-linked reports for suspected fraud or transporter conduct.
+    function validConductReport(reportId, data) {
+      let order = get(/databases/$(database)/documents/orders/$(data.orderId)).data;
+      return data.keys().hasOnly([
+          'orderId', 'reporterUid', 'targetUid', 'kind', 'reason', 'status', 'createdAt'
+        ])
+        && data.orderId is string && data.orderId.size() > 0 && data.orderId.size() <= 150
+        && data.reporterUid == request.auth.uid
+        && data.targetUid is string && data.targetUid.size() > 0
+        && data.targetUid != data.reporterUid
+        && reportId == data.kind + '_' + request.auth.uid + '_' + data.orderId
+        && data.reason is string && data.reason.size() >= 10 && data.reason.size() <= 1000
+        && data.status == 'pending' && data.createdAt == request.time
+        && (
+          (data.kind == 'fraud'
+            && order.buyerId == data.reporterUid && order.sellerId == data.targetUid)
+          || (data.kind == 'transporter'
+            && getUserData().role == 'company'
+            && order.sellerId == data.reporterUid && order.transporterId == data.targetUid
+            && order.fulfillment == 'delivery' && order.status in ['dispatched', 'delivered'])
+        );
+    }
+
+    function hasDemeritBalanceChange(uid, delta) {
+      let previous = get(/databases/$(database)/documents/users/$(uid)).data;
+      let next = getAfter(/databases/$(database)/documents/users/$(uid)).data;
+      return next.demeritPoints >= 0
+        && next.demeritPoints == previous.get('demeritPoints', 0) + delta;
+    }
+
+    function validConductDecision(before, after) {
+      return before.status == 'pending'
+        && after.diff(before).affectedKeys().hasOnly([
+          'status', 'points', 'reviewNote', 'reviewerUid', 'reviewedAt'
+        ])
+        && after.reviewNote is string && after.reviewNote.size() >= 3
+        && after.reviewNote.size() <= 1000 && after.reviewerUid == request.auth.uid
+        && after.reviewedAt == request.time && after.points is int
+        && (
+          (after.status == 'dismissed' && after.points == 0)
+          || (after.status == 'approved' && after.points >= 1 && after.points <= 5
+            && hasDemeritBalanceChange(before.targetUid, after.points))
+        );
+    }
+
+    function isConductParticipant(data) {
+      return request.auth.uid == data.reporterUid || request.auth.uid == data.targetUid;
+    }
+
+    match /conduct_reports/{reportId} {
+      allow get: if signedIn() && (
+        resource == null || canManageFleetAndAudit() || isConductParticipant(resource.data)
+      );
+      allow list: if signedIn() && (
+        canManageFleetAndAudit() || isConductParticipant(resource.data)
+      );
+      allow create: if signedIn() && validConductReport(reportId, request.resource.data);
+      allow update: if canManageFleetAndAudit()
+        && validConductDecision(resource.data, request.resource.data);
+    }
+
+    // Appeals are authored by the account holder and decided by trusted admins.
+    function validDemeritAppeal(data) {
+      return data.keys().hasOnly([
+          'userId', 'userName', 'userRole', 'currentDemerits', 'reason',
+          'status', 'adminNotes', 'createdAt'
+        ])
+        && data.userId == request.auth.uid
+        && data.userName is string && data.userName.size() <= 200
+        && data.userRole == getUserData().role
+        && data.currentDemerits is int && data.currentDemerits > 0
+        && data.currentDemerits == getUserData().demeritPoints
+        && data.reason is string && data.reason.size() >= 10 && data.reason.size() <= 1000
+        && data.status == 'PENDING' && data.adminNotes == ''
+        && data.createdAt == request.time;
+    }
+
+    function validAppealDecision(before, after) {
+      return before.status == 'PENDING'
+        && after.diff(before).affectedKeys().hasOnly([
+          'status', 'adminNotes', 'updatedAt', 'pointsRemoved'
+        ])
+        && after.adminNotes is string && after.adminNotes.size() >= 3
+        && after.adminNotes.size() <= 1000 && after.updatedAt == request.time
+        && after.pointsRemoved is int
+        && (
+          (after.status == 'REJECTED' && after.pointsRemoved == 0)
+          || (after.status == 'APPROVED' && after.pointsRemoved >= 1 && after.pointsRemoved <= 5
+            && hasDemeritBalanceChange(before.userId, -after.pointsRemoved))
+        );
+    }
+
+    match /demerit_appeals/{appealId} {
+      allow read: if signedIn() && (
+        canManageFleetAndAudit() || resource.data.userId == request.auth.uid
+      );
+      allow create: if signedIn() && validDemeritAppeal(request.resource.data);
+      allow update: if canManageFleetAndAudit()
+        && validAppealDecision(resource.data, request.resource.data);
     }
 
     // Default Fallback

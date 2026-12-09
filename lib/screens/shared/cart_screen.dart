@@ -8,12 +8,13 @@ import '../../providers/cart_provider.dart';
 import '../../providers/session_provider.dart';
 import '../../services/order_service.dart';
 import 'location_picker_screen.dart';
+import '../../core/delivery_location.dart';
 import '../../models/location_result.dart';
 
 
 class CartScreen extends StatefulWidget {
   final VoidCallback? onBack;
-  final VoidCallback? onPlaceOrderSuccess;
+  final ValueChanged<bool>? onPlaceOrderSuccess;
 
   const CartScreen({
     super.key,
@@ -30,6 +31,9 @@ class _CartScreenState extends State<CartScreen> {
 
   String _fulfillmentMethod = 'Delivery';
   bool _isPlacingOrder = false;
+  double? _selectedLat;
+  double? _selectedLng;
+  String _deliveryCity = '';
 
   // Delivery charge updated from Rs. 2500 to Rs. 250.
   static const double _deliveryFee = 250.0;
@@ -40,14 +44,13 @@ class _CartScreenState extends State<CartScreen> {
 
   void _showOrderFulfillmentForm(CartProvider cart) {
     final buyer = context.read<SessionProvider>().profile;
-
-    final destinationController = TextEditingController(
-      text: buyer?.address.isNotEmpty == true
-          ? buyer!.address
-          : (buyer?.businessName.isNotEmpty == true
-              ? '${buyer!.businessName}, ${buyer.city}'
-              : 'Apex Tech Plaza, Sector F-10, Islamabad'),
-    );
+    final savedAddress = buyer?.address.trim() ?? '';
+    final savedPin = savedAddress.isEmpty ? null : deliveryPoint(buyer?.latitude, buyer?.longitude);
+    _selectedLat = savedPin?.latitude;
+    _selectedLng = savedPin?.longitude;
+    _deliveryCity = buyer?.city.trim() ?? '';
+    final destinationController = TextEditingController(text: savedAddress);
+    final cityController = TextEditingController(text: _deliveryCity);
 
     String selectedPaymentMethod = 'Cash on Delivery';
 
@@ -108,34 +111,15 @@ class _CartScreenState extends State<CartScreen> {
 
                     const SizedBox(height: 24),
 
-                    // Delivery address
-                    Row(
-                      mainAxisAlignment:
-                      MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text(
-                          'Delivery Address',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w900,
-                            color: AppTheme.navy,
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: () {},
-                          child: const Text(
-                            'Change',
-                            style: TextStyle(
-                              color: AppTheme.blue,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                      ],
+                    const Text('Delivery address',
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: AppTheme.navy),
                     ),
-
                     TextField(
                       controller: destinationController,
+                      onChanged: (_) {
+                        _selectedLat = null;
+                        _selectedLng = null;
+                      },
                       decoration: AppTheme.inputDecoration(
                         hintText:
                         'Enter full delivery destination address',
@@ -145,18 +129,27 @@ class _CartScreenState extends State<CartScreen> {
                         ),
                         suffixIcon: IconButton(
                           icon: const Icon(Icons.map_rounded, color: AppTheme.blue),
-                          tooltip: 'Pick location on Google Map',
+                          tooltip: 'Pick delivery location',
                           onPressed: () async {
                             final result = await Navigator.push<LocationResult>(
                               context,
                               MaterialPageRoute(
                                 builder: (_) => LocationPickerScreen(
+                                  initialLatitude: _selectedLat,
+                                  initialLongitude: _selectedLng,
                                   initialAddress: destinationController.text,
+                                  initialCity: cityController.text,
                                 ),
                               ),
                             );
-                            if (result != null) {
+                            if (result != null && mounted) {
+                              _selectedLat = result.latitude;
+                              _selectedLng = result.longitude;
                               destinationController.text = result.address;
+                              if (result.city.trim().isNotEmpty) {
+                                cityController.text = result.city;
+                              }
+                              _deliveryCity = cityController.text.trim();
                             }
                           },
                         ),
@@ -164,6 +157,18 @@ class _CartScreenState extends State<CartScreen> {
                     ),
 
                     const SizedBox(height: 22),
+
+                    if (_fulfillmentMethod == 'Delivery')
+                      TextField(
+                        controller: cityController,
+                        onChanged: (value) {
+                          _deliveryCity = value.trim();
+                          _selectedLat = null;
+                          _selectedLng = null;
+                        },
+                        decoration: AppTheme.inputDecoration(hintText: 'Delivery city'),
+                      ),
+                    const SizedBox(height: 12),
 
                     // Payment method
                     const Text(
@@ -291,11 +296,11 @@ class _CartScreenState extends State<CartScreen> {
                           destinationController.text.trim();
 
                           if (_fulfillmentMethod == 'Delivery' &&
-                              dest.isEmpty) {
+                              (dest.isEmpty || _deliveryCity.isEmpty)) {
                             ScaffoldMessenger.of(context).showSnackBar(
                               const SnackBar(
                                 content: Text(
-                                  'Please enter destination address',
+                                  'Enter a delivery address and city.',
                                 ),
                                 backgroundColor: AppTheme.error,
                               ),
@@ -556,7 +561,9 @@ class _CartScreenState extends State<CartScreen> {
         deliveryChargePerOrder:
         _fulfillmentMethod == 'Delivery' ? _deliveryFee : 0.0,
         deliveryAddress: destination,
-        deliveryCity: buyer.city,
+        deliveryCity: _fulfillmentMethod == 'Delivery' ? _deliveryCity : buyer.city,
+        deliveryLatitude: _selectedLat,
+        deliveryLongitude: _selectedLng,
       );
 
       if (!mounted) return;
@@ -564,7 +571,7 @@ class _CartScreenState extends State<CartScreen> {
       cart.clear();
 
       if (widget.onPlaceOrderSuccess != null) {
-        widget.onPlaceOrderSuccess!();
+        widget.onPlaceOrderSuccess!(_fulfillmentMethod == 'Delivery');
       } else if (widget.onBack != null) {
         widget.onBack!();
       }
@@ -1195,9 +1202,10 @@ class _CartScreenState extends State<CartScreen> {
                       ),
                       child: Column(
                         children: [
-                          Row(
-                            mainAxisAlignment:
-                            MainAxisAlignment.spaceBetween,
+                          OverflowBar(
+                            alignment: MainAxisAlignment.spaceBetween,
+                            spacing: 8,
+                            overflowSpacing: 6,
                             children: [
                               const Text(
                                 'Subtotal',
@@ -1219,9 +1227,10 @@ class _CartScreenState extends State<CartScreen> {
 
                           const SizedBox(height: 7),
 
-                          Row(
-                            mainAxisAlignment:
-                            MainAxisAlignment.spaceBetween,
+                          OverflowBar(
+                            alignment: MainAxisAlignment.spaceBetween,
+                            spacing: 8,
+                            overflowSpacing: 6,
                             children: [
                               Text(
                                 _fulfillmentMethod == 'Delivery'
@@ -1247,9 +1256,10 @@ class _CartScreenState extends State<CartScreen> {
 
                           const Divider(height: 20),
 
-                          Row(
-                            mainAxisAlignment:
-                            MainAxisAlignment.spaceBetween,
+                          OverflowBar(
+                            alignment: MainAxisAlignment.spaceBetween,
+                            spacing: 8,
+                            overflowSpacing: 6,
                             children: [
                               const Text(
                                 'Total Amount',

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/responsive_layout.dart';
 import '../../models/category_model.dart';
 import '../../models/models.dart';
 import '../../services/catalog_service.dart';
@@ -84,8 +85,10 @@ class _CatalogScreenState extends State<CatalogScreen> {
                       const SizedBox(height: 12),
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 20),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        child: OverflowBar(
+                          alignment: MainAxisAlignment.spaceBetween,
+                          spacing: 8,
+                          overflowSpacing: 6,
                           children: [
                             const Text(
                               'Filter by Main Category',
@@ -332,9 +335,6 @@ class _CatalogScreenState extends State<CatalogScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final screenWidth = MediaQuery.of(context).size.width;
-    final crossAxisCount = screenWidth > 900 ? 4 : (screenWidth > 600 ? 3 : 2);
-    final childAspectRatio = screenWidth < 360 ? 0.62 : (screenWidth < 420 ? 0.66 : 0.72);
 
     return Scaffold(
       appBar: AppBar(
@@ -618,11 +618,10 @@ class _CatalogScreenState extends State<CatalogScreen> {
                         : GridView.builder(
                             itemCount: filteredProducts.length,
                             gridDelegate:
-                                SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: crossAxisCount,
-                              crossAxisSpacing: 14,
-                              mainAxisSpacing: 14,
-                              childAspectRatio: childAspectRatio,
+                                ProductGridLayout(
+                              textScaler: MediaQuery.textScalerOf(context),
+                              spacing: 14,
+                              baseHeight: 292,
                             ),
                             itemBuilder: (context, index) {
                               final product = filteredProducts[index];

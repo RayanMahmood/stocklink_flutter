@@ -110,8 +110,10 @@ class ShopkeeperDashboard extends StatelessWidget {
           const SizedBox(height: 18),
 
           // Popular Categories Header
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          OverflowBar(
+            alignment: MainAxisAlignment.spaceBetween,
+            spacing: 8,
+            overflowSpacing: 6,
             children: [
               const Text(
                 'Popular Categories',

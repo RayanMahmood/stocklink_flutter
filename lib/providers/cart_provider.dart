@@ -10,16 +10,20 @@ class CartProvider extends ChangeNotifier {
   bool get isEmpty => _items.isEmpty;
 
   void add(Product product, {int quantity = 1}) {
-    final initialQty = quantity < product.minimumQuantity ? product.minimumQuantity : quantity;
-    final maxStock = product.stock > 0 ? product.stock : 99999;
+    final minimum = product.minimumQuantity < 1 ? 1 : product.minimumQuantity;
+    if (product.stock < minimum) {
+      remove(product.id);
+      return;
+    }
+    if (quantity <= 0) return;
     final index = _items.indexWhere((item) => item.product.id == product.id);
     if (index >= 0) {
-      final newQty = (_items[index].quantity + quantity).clamp(product.minimumQuantity, maxStock);
-      _items[index].quantity = newQty;
+      final newQty =
+          (_items[index].quantity + quantity).clamp(minimum, product.stock);
+      _items[index] = CartItem(product: product, quantity: newQty);
     } else {
-      final clampedQty = initialQty.clamp(product.minimumQuantity, maxStock);
-      _items.add(CartItem(
-          product: product, quantity: clampedQty));
+      final clampedQty = quantity.clamp(minimum, product.stock);
+      _items.add(CartItem(product: product, quantity: clampedQty));
     }
     notifyListeners();
   }
@@ -30,7 +34,9 @@ class CartProvider extends ChangeNotifier {
     if (quantity <= 0) {
       _items.removeAt(index);
     } else {
-      _items[index].quantity = quantity.clamp(1, _items[index].product.stock);
+      final product = _items[index].product;
+      final minimum = product.minimumQuantity < 1 ? 1 : product.minimumQuantity;
+      _items[index].quantity = quantity.clamp(minimum, product.stock);
     }
     notifyListeners();
   }

@@ -10,7 +10,9 @@ import '../../models/models.dart';
 import '../../services/auth_service.dart';
 import '../../services/demerit_service.dart';
 import '../../services/fleet_service.dart';
-import 'package:go_router/go_router.dart';
+import '../fleet/fleet_management_screen.dart';
+import '../shared/conduct_reports_screen.dart';
+import '../../services/audit_service.dart';
 
 class AdminDashboard extends StatefulWidget {
   final VoidCallback? onBack;
@@ -38,26 +40,10 @@ class _AdminDashboardState extends State<AdminDashboard>
   String _cityFilter = 'All';
   String _statusFilter = 'All';
 
-  final List<Map<String, dynamic>> _auditLogs = [
-    {
-      'timestamp': DateTime.now().subtract(const Duration(minutes: 10)),
-      'action': 'ACCOUNT_APPROVED',
-      'details': 'Approved account for TechVision Distribution',
-      'admin': 'Admin System',
-    },
-    {
-      'timestamp': DateTime.now().subtract(const Duration(hours: 1)),
-      'action': 'RETURN_APPROVED',
-      'details': 'Approved return dispute #RET-402 (Rs 45,000)',
-      'admin': 'Admin System',
-    },
-    {
-      'timestamp': DateTime.now().subtract(const Duration(hours: 3)),
-      'action': 'DEMERIT_ISSUED',
-      'details': 'Issued +1 Demerit Point to Al-Madina Hardware Depot',
-      'admin': 'Admin System',
-    },
-  ];
+  final _auditService = AuditService();
+  late final _auditStream = _auditService.watchRecent();
+  late final _fleetStream = _fleetService.watchFleetVehicles();
+  String _auditQuery = '';
 
   static const Color _background = Color(0xFFF4F7FC);
   static const Color _navy = Color(0xFF142B4A);
@@ -94,24 +80,13 @@ class _AdminDashboardState extends State<AdminDashboard>
   }
 
   Future<void> _logAdminAction(String action, String details) async {
-    final newLog = {
-      'timestamp': DateTime.now(),
-      'action': action,
-      'details': details,
-      'admin': 'Admin System',
-    };
-
-    setState(() => _auditLogs.insert(0, newLog));
-
     try {
-      await FirebaseFirestore.instance.collection('audit_logs').add({
-        'action': action,
-        'details': details,
-        'admin': 'Admin System',
-        'createdAt': FieldValue.serverTimestamp(),
-      });
-    } catch (e) {
-      debugPrint('Audit log write notice: $e');
+      await _auditService.record(action, details);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Action saved, but audit recording failed: $error')),
+      );
     }
   }
 
@@ -888,6 +863,7 @@ class _AdminDashboardState extends State<AdminDashboard>
                   ),
                   const SizedBox(height: 6),
                   DropdownButtonFormField<String>(
+                    isExpanded: true,
                     initialValue: selectedRole,
                     items: AppConstants.roles
                         .map(
@@ -1785,9 +1761,17 @@ class _AdminDashboardState extends State<AdminDashboard>
             children: [
               _sectionHeading(
                 'Returns & Fraud Investigation',
-                'Review return requests and resolve supplier disputes in real-time.',
+                'Review return requests and open the fraud and conduct queue.',
                 icon: Icons.assignment_return_rounded,
               ),
+              FilledButton.icon(
+                onPressed: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(builder: (_) => const ConductReviewScreen()),
+                ),
+                icon: const Icon(Icons.flag_outlined),
+                label: const Text('Review fraud and conduct reports'),
+              ),
+              const SizedBox(height: 12),
               _responsiveStatCards([
                 _statCard(
                   title: 'Total Requests',
@@ -2371,8 +2355,10 @@ class _AdminDashboardState extends State<AdminDashboard>
 
   Widget _buildFleetTrackingTab() {
     return StreamBuilder<List<FleetVehicle>>(
-      stream: _fleetService.watchFleetVehicles(),
+      stream: _fleetStream,
       builder: (context, snapshot) {
+        if (snapshot.hasError) return _emptyState('Fleet unavailable: ${snapshot.error}', Icons.cloud_off);
+        if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
         final vehicles = snapshot.data ?? [];
         final totalVehicles = vehicles.length;
         final inTransit = vehicles.where((v) => v.isInTransit).length;
@@ -2468,7 +2454,9 @@ class _AdminDashboardState extends State<AdminDashboard>
                               ),
                             ),
                             onPressed: () {
-                              context.push('/fleet');
+                              Navigator.of(context).push<void>(MaterialPageRoute(
+                                builder: (_) => const FleetManagementScreen(),
+                              ));
                             },
                             icon: const Icon(Icons.dashboard_customize_rounded,
                                 color: Colors.white),
@@ -2491,7 +2479,7 @@ class _AdminDashboardState extends State<AdminDashboard>
                           child: _metricBox(
                             title: 'ACTIVE FLEET',
                             value: '$totalVehicles Units',
-                            limit: cities.isNotEmpty ? cities : 'Islamabad • Lahore',
+                            limit: cities.isNotEmpty ? cities : 'No recorded cities',
                             color: _blue,
                             icon: Icons.directions_bus_rounded,
                           ),
@@ -2611,7 +2599,7 @@ class _AdminDashboardState extends State<AdminDashboard>
       builder: (ctx) => AlertDialog(
         title: const Text('Issue Driver Penalty?'),
         content: Text(
-          'Issue late delivery penalty (+1 Demerit Point & salary cut) to driver ${v.assignedDriverName} for vehicle ${v.plateNumber}?',
+          'Issue late delivery penalty (+1 demerit point and a PKR 2,000 deduction record) to driver ${v.assignedDriverName} for vehicle ${v.plateNumber}?',
         ),
         actions: [
           TextButton(
@@ -2627,27 +2615,23 @@ class _AdminDashboardState extends State<AdminDashboard>
       ),
     );
 
-    if (confirm == true) {
+    if (confirm != true || !mounted) return;
+    try {
       await _fleetService.issueDriverPenalty(
         driverUid: v.assignedDriverUid,
         driverName: v.assignedDriverName,
         reason: 'Late delivery & SLA violation for ${v.plateNumber}',
-        salaryDeduction: 2000.0,
+        salaryDeduction: 2000,
       );
-
-      _logAdminAction(
-        'DRIVER_PENALTY',
-        'Issued late delivery penalty to driver ${v.assignedDriverName} (${v.plateNumber})',
-      );
-
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Issued Late Delivery Penalty! +1 Demerit Point & Salary Cut applied to ${v.assignedDriverName}.',
-            ),
-            backgroundColor: AppTheme.error,
-          ),
+          const SnackBar(content: Text('Demerit issued and deduction amount recorded.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Unable to issue penalty: $error')),
         );
       }
     }
@@ -2658,113 +2642,70 @@ class _AdminDashboardState extends State<AdminDashboard>
   // ---------------------------------------------------------------------------
 
   Widget _buildAuditLogsTab() {
-    return Padding(
-      padding: const EdgeInsets.all(15),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _sectionHeading(
-            'Administrative Audit Logs',
-            'Review platform actions and administrator activity.',
-            icon: Icons.shield_rounded,
-          ),
-          _pageCard(
-            child: const Row(
-              children: [
-                Icon(
-                  Icons.security_rounded,
-                  color: _blue,
-                  size: 30,
-                ),
-                SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'System Activity Monitor',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w900,
-                          color: _navy,
-                        ),
-                      ),
-                      SizedBox(height: 4),
-                      Text(
-                        'Track approvals, rejections, bans, dispute resolutions and policy enforcement.',
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          height: 1.4,
-                          color: AppTheme.textMuted,
-                        ),
-                      ),
-                    ],
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: _auditStream,
+      builder: (context, snapshot) {
+        final logs = snapshot.data?.docs.map((doc) {
+          final data = doc.data();
+          final createdAt = data['createdAt'];
+          return <String, dynamic>{
+            'action': data['action']?.toString() ?? 'LOG',
+            'details': data['details']?.toString() ?? '',
+            'admin': data['admin']?.toString() ??
+                data['actorUid']?.toString() ?? 'Admin System',
+            'timestamp': createdAt is Timestamp ? createdAt.toDate() : null,
+          };
+        }).where((log) => ['action', 'details', 'admin'].any(
+          (field) => log[field].toString().toLowerCase().contains(_auditQuery),
+        )).toList() ?? [];
+
+        return ListView.builder(
+          padding: const EdgeInsets.all(15),
+          itemCount: 1 + (logs.isEmpty || snapshot.hasError ? 1 : logs.length),
+          itemBuilder: (context, index) {
+            if (index == 0) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _sectionHeading(
+                    'Administrative Audit Logs',
+                    'Review platform actions and administrator activity.',
+                    icon: Icons.shield_rounded,
                   ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 13),
-          Row(
-            children: [
-              const Text(
-                'Recent Activity',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w900,
-                  color: _navy,
-                ),
-              ),
-              const Spacer(),
-              _statusBadge('LIVE LOGS'),
-            ],
-          ),
-          const SizedBox(height: 9),
-          Expanded(
-            child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-              stream: FirebaseFirestore.instance
-                  .collection('audit_logs')
-                  .orderBy('createdAt', descending: true)
-                  .snapshots(),
-              builder: (context, snapshot) {
-                final firestoreLogs = snapshot.data?.docs.map((doc) {
-                  final data = doc.data();
-
-                  return {
-                    'action': data['action'] as String? ?? 'LOG',
-                    'details': data['details'] as String? ?? '',
-                    'admin': data['admin'] as String? ?? 'Admin System',
-                    'timestamp':
-                    (data['createdAt'] as Timestamp?)?.toDate() ??
-                        DateTime.now(),
-                  };
-                }).toList() ??
-                    [];
-
-                final combinedLogs = [
-                  ...firestoreLogs,
-                  ..._auditLogs,
-                ];
-
-                if (combinedLogs.isEmpty) {
-                  return _emptyState(
-                    'No audit logs recorded yet.',
-                    Icons.receipt_long_outlined,
-                  );
-                }
-
-                return ListView.builder(
-                  itemCount: combinedLogs.length,
-                  itemBuilder: (context, index) {
-                    final log = combinedLogs[index];
-                    return _auditLogCard(log);
-                  },
-                );
-              },
-            ),
-          ),
-        ],
-      ),
+                  TextField(
+                    onChanged: (value) => setState(
+                      () => _auditQuery = value.trim().toLowerCase(),
+                    ),
+                    decoration: const InputDecoration(
+                      labelText: 'Search the latest 100 entries',
+                      prefixIcon: Icon(Icons.search),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+              );
+            }
+            if (snapshot.hasError) {
+              return _emptyState(
+                'Audit logs unavailable: ${snapshot.error}',
+                Icons.cloud_off,
+              );
+            }
+            if (!snapshot.hasData) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            if (logs.isEmpty) {
+              return _emptyState(
+                _auditQuery.isEmpty
+                    ? 'No audit logs recorded yet.'
+                    : 'No matching audit logs.',
+                Icons.receipt_long_outlined,
+              );
+            }
+            return _auditLogCard(logs[index - 1]);
+          },
+        );
+      },
     );
   }
 
@@ -2787,7 +2728,7 @@ class _AdminDashboardState extends State<AdminDashboard>
         ? Icons.block_rounded
         : Icons.info_outline_rounded;
 
-    final timestamp = log['timestamp'] as DateTime;
+    final timestamp = log['timestamp'] as DateTime?;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
@@ -2853,7 +2794,7 @@ class _AdminDashboardState extends State<AdminDashboard>
                       ),
                       const SizedBox(width: 5),
                       Text(
-                        Formatters.date(timestamp),
+                        timestamp == null ? 'Saving…' : Formatters.date(timestamp),
                         style: const TextStyle(
                           fontSize: 9.5,
                           color: AppTheme.textMuted,

@@ -214,8 +214,10 @@ class _PriceComparisonScreenState extends State<PriceComparisonScreen> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Row(
-                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                    OverflowBar(
+                                      alignment: MainAxisAlignment.spaceBetween,
+                                      spacing: 8,
+                                      overflowSpacing: 6,
                                       children: [
                                         Container(
                                           padding: const EdgeInsets.symmetric(

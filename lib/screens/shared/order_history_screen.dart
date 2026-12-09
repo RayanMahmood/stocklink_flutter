@@ -307,9 +307,10 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
+                              OverflowBar(
+                                alignment: MainAxisAlignment.spaceBetween,
+                                spacing: 8,
+                                overflowSpacing: 6,
                                 children: [
                                   Text(
                                     item['id']!,
@@ -353,9 +354,10 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
                                     color: AppTheme.navy),
                               ),
                               const SizedBox(height: 2),
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
+                              OverflowBar(
+                                alignment: MainAxisAlignment.spaceBetween,
+                                spacing: 8,
+                                overflowSpacing: 6,
                                 children: [
                                   Text('📅 ${item['date']}',
                                       style: const TextStyle(
@@ -369,9 +371,10 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
                                 ],
                               ),
                               const SizedBox(height: 10),
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
+                              OverflowBar(
+                                alignment: MainAxisAlignment.spaceBetween,
+                                spacing: 8,
+                                overflowSpacing: 6,
                                 children: [
                                   Text(
                                     'Total: ${item['amount']}',

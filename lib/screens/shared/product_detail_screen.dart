@@ -327,8 +327,10 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                           const SizedBox(height: 20),
 
                           // Price Display
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          OverflowBar(
+                            alignment: MainAxisAlignment.spaceBetween,
+                            spacing: 8,
+                            overflowSpacing: 6,
                             children: [
                               Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,

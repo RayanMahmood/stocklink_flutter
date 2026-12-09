@@ -1,5 +1,7 @@
 
 import 'package:flutter/material.dart';
+import '../shared/conduct_reports_screen.dart';
+import '../../widgets/responsive_layout.dart';
 import 'package:provider/provider.dart';
 
 import '../../theme/app_theme.dart';
@@ -169,6 +171,12 @@ class _CompanyDashboardState extends State<CompanyDashboard> {
                     // 1. LOW STOCK WARNING
                     // ==========================================
 
+                    OutlinedButton.icon(
+                      onPressed: () => openDemeritAccount(context),
+                      icon: const Icon(Icons.flag_outlined),
+                      label: const Text('Demerits and submitted reports'),
+                    ),
+                    const SizedBox(height: 12),
                     if (lowStockItems.isNotEmpty) ...[
                       _buildLowStockWarning(lowStockItems.length),
                       const SizedBox(height: 16),
@@ -306,20 +314,16 @@ class _CompanyDashboardState extends State<CompanyDashboard> {
                         )
                       else Builder(
                         builder: (context) {
-                          final screenWidth = MediaQuery.of(context).size.width;
-                          final crossAxisCount = screenWidth > 900 ? 4 : (screenWidth > 600 ? 3 : 2);
-                          final childAspectRatio = screenWidth < 360 ? 0.54 : (screenWidth < 420 ? 0.58 : 0.65);
 
                           return GridView.builder(
                             shrinkWrap: true,
                             physics: const NeverScrollableScrollPhysics(),
                             itemCount: products.length,
                             gridDelegate:
-                            SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: crossAxisCount,
-                              crossAxisSpacing: 12,
-                              mainAxisSpacing: 12,
-                              childAspectRatio: childAspectRatio,
+                            ProductGridLayout(
+                              textScaler: MediaQuery.textScalerOf(context),
+                              spacing: 12,
+                              baseHeight: 338,
                             ),
                           itemBuilder: (context, index) {
                             final product = products[index];
@@ -415,8 +419,10 @@ class _CompanyDashboardState extends State<CompanyDashboard> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
 
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          OverflowBar(
+            alignment: MainAxisAlignment.spaceBetween,
+            spacing: 8,
+            overflowSpacing: 6,
             children: [
               const Text(
                 'Sales Overview',

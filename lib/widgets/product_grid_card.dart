@@ -60,8 +60,8 @@ class ProductGridCard extends StatelessWidget {
                                 imageUrl: product.imageUrl,
                                 fit: BoxFit.cover,
                                 placeholder: (_, __) => const Center(
-                                  child: CircularProgressIndicator(
-                                      strokeWidth: 2),
+                                  child:
+                                      CircularProgressIndicator(strokeWidth: 2),
                                 ),
                                 errorWidget: (_, __, ___) => Center(
                                   child: Text(
@@ -98,12 +98,16 @@ class ProductGridCard extends StatelessWidget {
                         ),
                       ),
                     ),
-                    Text(
-                      '${product.stockCount} in stock',
-                      style: const TextStyle(
+                    Flexible(
+                      child: Text(
+                        '${product.stockCount} in stock',
+                        textAlign: TextAlign.end,
+                        style: const TextStyle(
                           fontSize: 10.5,
                           color: AppTheme.textMuted,
-                          fontWeight: FontWeight.w600),
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -135,18 +139,17 @@ class ProductGridCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 10),
 
-                // Price & Add Button Row
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                OverflowBar(
+                  alignment: MainAxisAlignment.spaceBetween,
+                  spacing: 8,
+                  overflowSpacing: 6,
                   children: [
-                    Expanded(
-                      child: Text(
-                        'Rs ${product.price.toStringAsFixed(0)}',
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w900,
-                          color: AppTheme.navy,
-                        ),
+                    Text(
+                      'Rs ${product.price.toStringAsFixed(0)}',
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w900,
+                        color: AppTheme.navy,
                       ),
                     ),
                     ElevatedButton(

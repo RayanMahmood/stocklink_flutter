@@ -36,9 +36,10 @@ class NotificationsScreen extends StatelessWidget {
     final orderService = OrderService();
 
     if (profile == null) {
-      return const Scaffold(
-        backgroundColor: Color(0xFFF5F8FF),
-        body: Center(
+      return Scaffold(
+        backgroundColor: const Color(0xFFF5F8FF),
+        appBar: AppBar(title: const Text('Notifications')),
+        body: const Center(
           child: CircularProgressIndicator(
             color: AppTheme.blue,
           ),
@@ -51,7 +52,6 @@ class NotificationsScreen extends StatelessWidget {
 
       // App Bar
       appBar: AppBar(
-        automaticallyImplyLeading: false,
         backgroundColor: const Color(0xFFF5F8FF),
         elevation: 0,
         centerTitle: true,

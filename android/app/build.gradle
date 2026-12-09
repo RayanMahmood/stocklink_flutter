@@ -26,9 +26,23 @@ android {
         versionName flutter.versionName
     }
 
+    signingConfigs {
+        release {
+            def propertiesFile = rootProject.file("key.properties")
+            if (propertiesFile.exists()) {
+                def signing = new Properties()
+                propertiesFile.withInputStream { signing.load(it) }
+                storeFile file(signing.storeFile)
+                storePassword signing.storePassword
+                keyAlias signing.keyAlias
+                keyPassword signing.keyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
-            signingConfig signingConfigs.debug
+            signingConfig signingConfigs.release
         }
     }
 }

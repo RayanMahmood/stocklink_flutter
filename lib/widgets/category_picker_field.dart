@@ -266,8 +266,10 @@ class _CategorySearchSheetState extends State<_CategorySearchSheet> {
               // Sheet Header
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                child: OverflowBar(
+                  alignment: MainAxisAlignment.spaceBetween,
+                  spacing: 8,
+                  overflowSpacing: 6,
                   children: [
                     Text(
                       'Select Category (${CategoryRepository.totalCategories} Available)',

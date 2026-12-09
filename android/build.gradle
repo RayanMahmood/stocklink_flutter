@@ -16,6 +16,15 @@ subprojects {
     project.evaluationDependsOn(":app")
 }
 
+project(":geocoding_android") {
+    plugins.withId("com.android.library") {
+        androidComponents.finalizeDsl { library ->
+            // Older geocoding releases set API 33, but their AndroidX dependencies require API 34.
+            library.compileSdk = Math.max(library.compileSdk ?: 0, 34)
+        }
+    }
+}
+
 tasks.register("clean", Delete) {
     delete(rootProject.layout.buildDirectory)
 }

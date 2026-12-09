@@ -21,9 +21,11 @@ class ApprovalPendingScreen extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(isRejected
-            ? 'Account Registration Rejected'
-            : 'Account Approval Pending'),
+        title: Text(
+          isRejected ? 'Registration rejected' : 'Approval pending',
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
         leading: onBackToLogin != null
             ? IconButton(
                 icon: const Icon(Icons.arrow_back_rounded),
@@ -32,10 +34,10 @@ class ApprovalPendingScreen extends StatelessWidget {
             : null,
       ),
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(24.0),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
           child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Container(
                 padding: const EdgeInsets.all(28),
@@ -149,8 +151,10 @@ class ApprovalPendingScreen extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 24),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 12,
+                      runSpacing: 8,
                       children: [
                         OutlinedButton.icon(
                           onPressed: () {
@@ -163,7 +167,6 @@ class ApprovalPendingScreen extends StatelessWidget {
                           icon: const Icon(Icons.support_agent_rounded, size: 18),
                           label: const Text('Contact Support'),
                         ),
-                        const SizedBox(width: 12),
                         ElevatedButton.icon(
                           style: ElevatedButton.styleFrom(
                             backgroundColor: AppTheme.error,

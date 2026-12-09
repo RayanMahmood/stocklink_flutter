@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 import '../models/app_user.dart';
 import '../models/demerit_appeal.dart';
 import '../models/demerit_log.dart';
+import 'audit_service.dart';
 
 /// StockLink Demerit Point System Service
 /// Handles risk monitoring, demerit point issuance/deduction, ban eligibility,
@@ -31,6 +32,8 @@ class DemeritService {
     String orderId = '',
     String issuedBy = 'ADMIN',
     bool autoBanIfThresholdExceeded = false,
+    Future<void> Function(Transaction)? validateRequest,
+    void Function(Transaction)? recordAudit,
   }) async {
     final userRef = _db.collection('users').doc(userId);
     final logRef = _db.collection('demerit_logs').doc(_uuid.v4());
@@ -69,6 +72,7 @@ class DemeritService {
             'Automated system ban: Exceeded demerit point threshold ($updatedPoints/$banThreshold).';
       }
 
+      if (validateRequest != null) await validateRequest(transaction);
       transaction.update(userRef, updateMap);
 
       // Create Demerit Audit Log Entry
@@ -76,7 +80,7 @@ class DemeritService {
         'userId': userId,
         'userName': userName,
         'userRole': userRole,
-        'pointsDelta': points,
+        'pointsDelta': updatedPoints - currentPoints,
         'previousPoints': currentPoints,
         'newPoints': updatedPoints,
         'reason': reason,
@@ -85,14 +89,15 @@ class DemeritService {
         'issuedBy': issuedBy,
         'createdAt': FieldValue.serverTimestamp(),
       });
+      recordAudit?.call(transaction);
     });
 
     // Log admin action if applicable
     try {
       await _db.collection('admin_logs').add({
-        'action': 'DEMERIT_ISSUED',
+        'action': points < 0 ? 'DEMERIT_DEDUCTED' : 'DEMERIT_ISSUED',
         'details':
-            'Issued +$points Demerit Point(s) to UID: $userId. Reason: $reason',
+            'Adjusted demerit balance for $userId by $points. Reason: $reason',
         'targetUid': userId,
         'timestamp': FieldValue.serverTimestamp(),
       });
@@ -307,6 +312,10 @@ class DemeritService {
     required AppUser user,
     required String reason,
   }) async {
+    final details = reason.trim();
+    if (details.length < 10 || details.length > 1000) {
+      throw ArgumentError('Use 10–1000 characters for your appeal.');
+    }
     final appealId = _uuid.v4();
     final appealRef = _db.collection('demerit_appeals').doc(appealId);
 
@@ -314,9 +323,8 @@ class DemeritService {
       'userId': user.uid,
       'userName': user.businessName.isNotEmpty ? user.businessName : user.displayName,
       'userRole': user.role,
-      'userEmail': user.email,
       'currentDemerits': user.demeritPoints,
-      'reason': reason.trim(),
+      'reason': details,
       'status': 'PENDING',
       'adminNotes': '',
       'createdAt': FieldValue.serverTimestamp(),
@@ -332,22 +340,55 @@ class DemeritService {
     String adminNotes = '',
   }) async {
     final appealRef = _db.collection('demerit_appeals').doc(appealId);
-    final status = approve ? 'APPROVED' : 'REJECTED';
+    final note = adminNotes.trim();
+    if (note.length < 3 || note.length > 1000 || pointsToRemove < 1 ||
+        pointsToRemove > banThreshold) {
+      throw ArgumentError('Enter a decision reason and a valid deduction.');
+    }
+    final audit = AuditService(firestore: _db);
 
-    await appealRef.set({
-      'status': status,
-      'adminNotes': adminNotes.trim(),
-      'updatedAt': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
+    Future<void> checkPending(Transaction tx) async {
+      final data = (await tx.get(appealRef)).data();
+      if (data == null || data['status'] != 'PENDING' || data['userId'] != userId) {
+        throw StateError('This appeal is no longer pending.');
+      }
+      if (approve) {
+        final account = await tx.get(_db.collection('users').doc(userId));
+        if ((account.data()?['demeritPoints'] as num? ?? 0) < pointsToRemove) {
+          throw StateError('The account no longer has enough points to remove.');
+        }
+      }
+    }
 
-    if (approve && pointsToRemove > 0) {
-      await deductDemeritPoints(
-        userId: userId,
-        points: pointsToRemove,
-        reason: 'Demerit points removed via approved user appeal request.',
-        issuedBy: 'ADMIN_APPEAL_REVIEW',
+    void recordDecision(Transaction tx) {
+      tx.update(appealRef, {
+        'status': approve ? 'APPROVED' : 'REJECTED',
+        'adminNotes': note,
+        'updatedAt': FieldValue.serverTimestamp(),
+        'pointsRemoved': approve ? pointsToRemove : 0,
+      });
+      audit.recordInTransaction(tx,
+        approve ? 'DEMERIT_APPEAL_APPROVED' : 'DEMERIT_APPEAL_REJECTED',
+        'Appeal $appealId • $note',
       );
     }
+
+    if (!approve) {
+      await _db.runTransaction((tx) async {
+        await checkPending(tx);
+        recordDecision(tx);
+      });
+      return;
+    }
+    await issueDemeritPoints(
+      userId: userId,
+      points: -pointsToRemove,
+      reason: note,
+      violationType: DemeritViolationType.deduction,
+      issuedBy: 'ADMIN_APPEAL_REVIEW',
+      validateRequest: checkPending,
+      recordAudit: recordDecision,
+    );
   }
 
   /// Watch pending & historical demerit appeal requests for Admin.

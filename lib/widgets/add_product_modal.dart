@@ -49,6 +49,14 @@ void showAddProductModal(
                 RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
             title: Row(
               children: [
+                IconButton(
+                  icon: const Icon(Icons.arrow_back_rounded, color: AppTheme.navy),
+                  onPressed: () => Navigator.pop(context),
+                  tooltip: 'Back',
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(),
+                ),
+                const SizedBox(width: 8),
                 const Icon(Icons.post_add_rounded,
                     color: AppTheme.blue, size: 24),
                 const SizedBox(width: 8),

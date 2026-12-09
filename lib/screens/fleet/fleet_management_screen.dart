@@ -8,6 +8,7 @@ import '../../models/app_user.dart';
 import '../../models/fleet_model.dart';
 import '../../services/fleet_service.dart';
 import '../../widgets/empty_state.dart';
+import '../../widgets/responsive_layout.dart';
 
 class FleetManagementScreen extends StatefulWidget {
   const FleetManagementScreen({super.key});
@@ -21,6 +22,34 @@ class _FleetManagementScreenState extends State<FleetManagementScreen>
   late TabController _tabController;
   final FleetService _fleetService = FleetService();
   String _selectedStatusFilter = 'ALL';
+  late final _vehicles = _fleetService.watchFleetVehicles();
+  late final _drivers = _fleetService.watchTransporters();
+  late final _maintenance = _fleetService.watchMaintenanceLogs();
+  final _pendingDialogs = <BuildContext>{};
+
+  Future<void> _save(
+    BuildContext dialog,
+    Future<Object?> Function() operation,
+    String success,
+  ) async {
+    if (!_pendingDialogs.add(dialog)) return;
+    try {
+      await operation();
+      if (dialog.mounted && ModalRoute.of(dialog)?.isCurrent == true) {
+        Navigator.of(dialog).pop();
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(success)));
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Unable to save: $error')),
+        );
+      }
+    } finally {
+      _pendingDialogs.remove(dialog);
+    }
+  }
 
   @override
   void initState() {
@@ -74,6 +103,8 @@ class _FleetManagementScreenState extends State<FleetManagementScreen>
         ],
         bottom: TabBar(
           controller: _tabController,
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
           indicatorColor: AppTheme.blue,
           indicatorWeight: 3,
           labelColor: Colors.white,
@@ -111,7 +142,7 @@ class _FleetManagementScreenState extends State<FleetManagementScreen>
 
   Widget _buildVehiclesTab() {
     return StreamBuilder<List<FleetVehicle>>(
-      stream: _fleetService.watchFleetVehicles(),
+      stream: _vehicles,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting &&
             !snapshot.hasData) {
@@ -141,15 +172,11 @@ class _FleetManagementScreenState extends State<FleetManagementScreen>
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            // Top Summary Cards
-            Row(
+            ResponsiveTiles(
               children: [
                 _summaryCard('TOTAL', '$totalCount', AppTheme.navy, Icons.directions_bus_rounded),
-                const SizedBox(width: 8),
                 _summaryCard('IN TRANSIT', '$inTransitCount', AppTheme.blue, Icons.local_shipping_rounded),
-                const SizedBox(width: 8),
                 _summaryCard('AVAILABLE', '$availableCount', AppTheme.success, Icons.check_circle_rounded),
-                const SizedBox(width: 8),
                 _summaryCard('SERVICE', '$maintenanceCount', AppTheme.warning, Icons.engineering_rounded),
               ],
             ),
@@ -187,8 +214,7 @@ class _FleetManagementScreenState extends State<FleetManagementScreen>
   }
 
   Widget _summaryCard(String title, String count, Color color, IconData icon) {
-    return Expanded(
-      child: Container(
+    return Container(
         padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
         decoration: BoxDecoration(
           color: Colors.white,
@@ -224,7 +250,6 @@ class _FleetManagementScreenState extends State<FleetManagementScreen>
             ),
           ],
         ),
-      ),
     );
   }
 
@@ -475,7 +500,7 @@ class _FleetManagementScreenState extends State<FleetManagementScreen>
 
   Widget _buildDriversTab() {
     return StreamBuilder<List<AppUser>>(
-      stream: _fleetService.watchTransporters(),
+      stream: _drivers,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting &&
             !snapshot.hasData) {
@@ -585,8 +610,10 @@ class _FleetManagementScreenState extends State<FleetManagementScreen>
                       ],
                     ),
                     const Divider(height: 20),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    OverflowBar(
+                      alignment: MainAxisAlignment.spaceBetween,
+                      spacing: 8,
+                      overflowSpacing: 6,
                       children: [
                         Row(
                           children: [
@@ -653,8 +680,15 @@ class _FleetManagementScreenState extends State<FleetManagementScreen>
 
   Widget _buildServicingTab() {
     return StreamBuilder<List<FleetMaintenanceLog>>(
-      stream: _fleetService.watchMaintenanceLogs(),
+      stream: _maintenance,
       builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return EmptyState(
+            icon: Icons.cloud_off,
+            title: 'Maintenance history unavailable',
+            message: '${snapshot.error}',
+          );
+        }
         if (snapshot.connectionState == ConnectionState.waiting &&
             !snapshot.hasData) {
           return const Center(child: CircularProgressIndicator());
@@ -709,8 +743,10 @@ class _FleetManagementScreenState extends State<FleetManagementScreen>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            OverflowBar(
+              alignment: MainAxisAlignment.spaceBetween,
+              spacing: 8,
+              overflowSpacing: 6,
               children: [
                 Text(
                   log.serviceType,
@@ -794,6 +830,7 @@ class _FleetManagementScreenState extends State<FleetManagementScreen>
                 ),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
+                  isExpanded: true,
                   value: selectedType,
                   decoration: const InputDecoration(labelText: 'Vehicle Category'),
                   items: ['Truck', 'Van', 'Pickup', 'Heavy Cargo', 'Motorcycle']
@@ -842,20 +879,14 @@ class _FleetManagementScreenState extends State<FleetManagementScreen>
                   plateNumber: plate,
                   vehicleModel: model,
                   vehicleType: selectedType,
-                  capacityKg: double.tryParse(capacityCtrl.text) ?? 3000.0,
+                  capacityKg: double.tryParse(capacityCtrl.text) ?? double.nan,
                   currentCity: cityCtrl.text.trim().isEmpty
                       ? 'Islamabad'
                       : cityCtrl.text.trim(),
                   lastUpdated: DateTime.now(),
                 );
 
-                await _fleetService.addVehicle(vehicle);
-                if (ctx.mounted) {
-                  Navigator.pop(ctx);
-                  ScaffoldMessenger.of(ctx).showSnackBar(
-                    SnackBar(content: Text('Vehicle $plate added to Fleet!')),
-                  );
-                }
+                await _save(ctx, () => _fleetService.addVehicle(vehicle), 'Vehicle $plate added.');
               },
               child: const Text('Add Vehicle', style: TextStyle(color: Colors.white)),
             ),
@@ -876,12 +907,14 @@ class _FleetManagementScreenState extends State<FleetManagementScreen>
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModalState) => AlertDialog(
+          scrollable: true,
           title: Text('Update ${vehicle.plateNumber} GPS & Status'),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 DropdownButtonFormField<String>(
+                  isExpanded: true,
                   value: ['available', 'in_transit', 'maintenance', 'idle']
                           .contains(selectedStatus.toLowerCase())
                       ? selectedStatus.toLowerCase()
@@ -947,20 +980,18 @@ class _FleetManagementScreenState extends State<FleetManagementScreen>
             ),
             ElevatedButton(
               onPressed: () async {
-                await _fleetService.updateVehicleStatus(
-                  vehicle.id,
-                  selectedStatus,
-                  lat: double.tryParse(latCtrl.text),
-                  lng: double.tryParse(lngCtrl.text),
-                  speed: double.tryParse(speedCtrl.text),
-                  fuelLevel: int.tryParse(fuelCtrl.text),
+                await _save(
+                  ctx,
+                  () => _fleetService.updateVehicleStatus(
+                    vehicle.id,
+                    selectedStatus,
+                    lat: double.tryParse(latCtrl.text) ?? double.nan,
+                    lng: double.tryParse(lngCtrl.text) ?? double.nan,
+                    speed: double.tryParse(speedCtrl.text) ?? double.nan,
+                    fuelLevel: int.tryParse(fuelCtrl.text) ?? -1,
+                  ),
+                  'Vehicle status and telemetry updated.',
                 );
-                if (ctx.mounted) {
-                  Navigator.pop(ctx);
-                  ScaffoldMessenger.of(ctx).showSnackBar(
-                    const SnackBar(content: Text('Vehicle Telemetry & Status Updated!')),
-                  );
-                }
               },
               child: const Text('Save Telemetry'),
             ),
@@ -976,16 +1007,14 @@ class _FleetManagementScreenState extends State<FleetManagementScreen>
       builder: (ctx) => AlertDialog(
         title: Text('Assign Driver to ${vehicle.plateNumber}'),
         content: StreamBuilder<List<AppUser>>(
-          stream: _fleetService.watchTransporters(),
+          stream: _drivers,
           builder: (context, snapshot) {
             if (!snapshot.hasData) {
               return const Center(child: CircularProgressIndicator());
             }
-            final drivers = snapshot.data ?? [];
-            if (drivers.isEmpty) {
-              return const Text('No transporters available in system.');
-            }
-            return Column(
+            final drivers = snapshot.data!.where((driver) => driver.isApproved);
+            if (drivers.isEmpty) return const Text('No approved transporters.');
+            return SingleChildScrollView(child: Column(
               mainAxisSize: MainAxisSize.min,
               children: drivers.map((driver) {
                 return ListTile(
@@ -998,29 +1027,29 @@ class _FleetManagementScreenState extends State<FleetManagementScreen>
                       : 'Transporter Driver'),
                   subtitle: Text(driver.phone.isNotEmpty ? driver.phone : driver.email),
                   onTap: () async {
-                    await _fleetService.assignDriver(
-                      vehicleId: vehicle.id,
-                      driverUid: driver.uid,
-                      driverName: driver.displayName,
-                      driverPhone: driver.phone,
+                    await _save(
+                      ctx,
+                      () => _fleetService.assignDriver(
+                        vehicleId: vehicle.id,
+                        driverUid: driver.uid,
+                      ),
+                      'Assigned ${driver.displayName} to ${vehicle.plateNumber}.',
                     );
-                    if (ctx.mounted) Navigator.pop(ctx);
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            'Assigned ${driver.displayName} to ${vehicle.plateNumber}',
-                          ),
-                        ),
-                      );
-                    }
                   },
                 );
               }).toList(),
-            );
+            ));
           },
         ),
         actions: [
+          if (vehicle.assignedDriverUid.isNotEmpty)
+            TextButton(
+              onPressed: () => _save(ctx,
+                () => _fleetService.unassignDriver(vehicle.id),
+                'Driver removed.',
+              ),
+              child: const Text('Remove driver'),
+            ),
           TextButton(
             onPressed: () => Navigator.pop(ctx),
             child: const Text('Cancel'),
@@ -1041,9 +1070,10 @@ class _FleetManagementScreenState extends State<FleetManagementScreen>
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModalState) => AlertDialog(
+          scrollable: true,
           title: const Text('Log Maintenance Service'),
           content: StreamBuilder<List<FleetVehicle>>(
-            stream: _fleetService.watchFleetVehicles(),
+            stream: _vehicles,
             builder: (context, snapshot) {
               final vehicles = snapshot.data ?? [];
               if (selectedVehicleId == null && vehicles.isNotEmpty) {
@@ -1056,6 +1086,7 @@ class _FleetManagementScreenState extends State<FleetManagementScreen>
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     DropdownButtonFormField<String>(
+                      isExpanded: true,
                       value: selectedVehicleId,
                       decoration: const InputDecoration(labelText: 'Select Vehicle'),
                       items: vehicles.map((v) {
@@ -1077,6 +1108,7 @@ class _FleetManagementScreenState extends State<FleetManagementScreen>
                     ),
                     const SizedBox(height: 10),
                     DropdownButtonFormField<String>(
+                      isExpanded: true,
                       value: selectedServiceType,
                       decoration: const InputDecoration(labelText: 'Service Type'),
                       items: [
@@ -1130,18 +1162,12 @@ class _FleetManagementScreenState extends State<FleetManagementScreen>
                   vehicleId: selectedVehicleId!,
                   vehiclePlate: selectedPlate ?? '',
                   serviceType: selectedServiceType,
-                  cost: double.tryParse(costCtrl.text) ?? 0.0,
+                  cost: double.tryParse(costCtrl.text) ?? (costCtrl.text.trim().isEmpty ? 0.0 : double.nan),
                   servicedAt: DateTime.now(),
                   notes: notesCtrl.text.trim(),
                 );
 
-                await _fleetService.addMaintenanceLog(log);
-                if (ctx.mounted) {
-                  Navigator.pop(ctx);
-                  ScaffoldMessenger.of(ctx).showSnackBar(
-                    const SnackBar(content: Text('Maintenance Log Recorded!')),
-                  );
-                }
+                await _save(ctx, () => _fleetService.addMaintenanceLog(log), 'Maintenance recorded.');
               },
               child: const Text('Save Record', style: TextStyle(color: Colors.white)),
             ),
@@ -1158,7 +1184,8 @@ class _FleetManagementScreenState extends State<FleetManagementScreen>
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Issue Penalty to ${driver.displayName}'),
+          scrollable: true,
+          title: Text('Issue Penalty to ${driver.displayName}'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -1185,25 +1212,18 @@ class _FleetManagementScreenState extends State<FleetManagementScreen>
             style: ElevatedButton.styleFrom(backgroundColor: AppTheme.error),
             onPressed: () async {
               final reason = reasonCtrl.text.trim();
-              final deduction = double.tryParse(deductionCtrl.text) ?? 0.0;
+              final deduction = double.tryParse(deductionCtrl.text) ?? double.nan;
 
-              await _fleetService.issueDriverPenalty(
-                driverUid: driver.uid,
-                driverName: driver.displayName,
-                reason: reason,
-                salaryDeduction: deduction,
+              await _save(
+                ctx,
+                () => _fleetService.issueDriverPenalty(
+                  driverUid: driver.uid,
+                  driverName: driver.displayName,
+                  reason: reason,
+                  salaryDeduction: deduction,
+                ),
+                'Demerit point issued. Any deduction amount was recorded in the log.',
               );
-              if (ctx.mounted) {
-                Navigator.pop(ctx);
-                ScaffoldMessenger.of(ctx).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      'Issued Penalty to ${driver.displayName}! +1 Demerit Point & PKR ${deduction.toStringAsFixed(0)} cut applied.',
-                    ),
-                    backgroundColor: AppTheme.error,
-                  ),
-                );
-              }
             },
             child: const Text('Issue Penalty', style: TextStyle(color: Colors.white)),
           ),

@@ -1,3 +1,5 @@
+// ignore_for_file: deprecated_member_use
+
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:provider/provider.dart';
@@ -25,7 +27,8 @@ import 'screens/shared/product_detail_screen.dart';
 import 'screens/shared/price_comparison_screen.dart';
 import 'screens/shared/cart_screen.dart';
 import 'screens/shared/order_map_screen.dart';
-import 'screens/shared/order_history_screen.dart';
+import 'screens/shared/notifications_screen.dart';
+import 'screens/transporter/delivery_requests_screen.dart';
 import 'screens/shared/orders_screen.dart';
 import 'screens/shared/edit_profile_screen.dart';
 import 'screens/shared/splash_screen.dart';
@@ -68,26 +71,33 @@ class StockLinkApp extends StatefulWidget {
 }
 
 class _StockLinkAppState extends State<StockLinkApp> {
-  String _currentRoute = '/splash';
-  String _activeDashboardRoute = '/shopkeeper-dashboard';
+  final _navigatorKey = GlobalKey<NavigatorState>();
   UserRole _activeRole = UserRole.shopkeeper;
-  String _activeUserName = 'Apex Store';
-  Product? _selectedProduct;
+  bool _signingOut = false;
 
-  void _navigateTo(String route, {Product? product}) {
-    setState(() {
-      _currentRoute = route;
+  String get _dashboardRoute => '/${_activeRole.name}-dashboard';
 
-      // Track active role dashboard for privacy and role-specific return navigation
-      if (route.endsWith('-dashboard')) {
-        _activeDashboardRoute = route;
-      }
+  void _navigateTo(String name, {Product? product, bool replace = false}) {
+    final navigator = _navigatorKey.currentState;
+    if (navigator == null) return;
 
-      if (product != null) {
-        _selectedProduct = product;
-      }
-    });
+    final route = _createRoute(RouteSettings(name: name, arguments: product));
+    if (name == '/login' ||
+        name == '/approval-pending' ||
+        name.endsWith('-dashboard')) {
+      navigator.pushAndRemoveUntil<void>(route, (_) => false);
+    } else if (replace) {
+      navigator.pushReplacement<void, void>(route);
+    } else {
+      navigator.push<void>(route);
+    }
   }
+
+  MaterialPageRoute<void> _createRoute(RouteSettings settings) =>
+      MaterialPageRoute<void>(
+        settings: settings,
+        builder: (context) => _renderScreen(context, settings),
+      );
 
   Future<void> _handleSplashFinish(BuildContext context) async {
     final session = context.read<SessionProvider>();
@@ -96,10 +106,16 @@ class _StockLinkAppState extends State<StockLinkApp> {
     final isSessionValid = await sessionStorage.isSessionValid();
     final firebaseUser = FirebaseAuth.instance.currentUser;
 
+    if (!mounted) return;
+
     if (firebaseUser != null && isSessionValid) {
-      final profile = session.profile ?? await AuthService().loadProfile(firebaseUser.uid);
+      final profile =
+          session.profile ?? await AuthService().loadProfile(firebaseUser.uid);
+      if (!mounted) return;
+
       if (profile != null) {
-        if (profile.role.toLowerCase() != 'admin' && profile.approvalStatus.toLowerCase() == 'pending') {
+        if (profile.role.toLowerCase() != 'admin' &&
+            profile.approvalStatus.toLowerCase() == 'pending') {
           _navigateTo('/approval-pending');
           return;
         }
@@ -119,26 +135,7 @@ class _StockLinkAppState extends State<StockLinkApp> {
           _ => UserRole.shopkeeper,
         };
 
-        _activeRole = role;
-        _activeUserName = profile.businessName.isNotEmpty ? profile.businessName : profile.displayName;
-
-        switch (role) {
-          case UserRole.shopkeeper:
-            _navigateTo('/shopkeeper-dashboard');
-            break;
-          case UserRole.wholesaler:
-            _navigateTo('/wholesaler-dashboard');
-            break;
-          case UserRole.company:
-            _navigateTo('/company-dashboard');
-            break;
-          case UserRole.transporter:
-            _navigateTo('/transporter-dashboard');
-            break;
-          case UserRole.admin:
-            _navigateTo('/admin-dashboard');
-            break;
-        }
+        _onLoginSuccess(role);
         return;
       }
     }
@@ -146,14 +143,41 @@ class _StockLinkAppState extends State<StockLinkApp> {
     _navigateTo('/login');
   }
 
-  void _handleLogout(BuildContext context) {
-    SessionStorageService().clearSession(keepEmail: true);
-    context.read<SessionProvider>().signOut();
-    _navigateTo('/login');
+  Future<void> _handleLogout(BuildContext context) async {
+    if (_signingOut) return;
+    _signingOut = true;
+    final session = context.read<SessionProvider>();
+    final cart = context.read<CartProvider>();
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await session.signOut();
+      if (!mounted) return;
+      cart.clear();
+      await SessionStorageService().clearSession(keepEmail: true);
+    } catch (_) {
+      if (messenger.mounted) {
+        messenger.showSnackBar(
+          const SnackBar(content: Text('Could not finish signing out.')),
+        );
+      }
+    } finally {
+      _signingOut = false;
+      if (mounted && FirebaseAuth.instance.currentUser == null) {
+        _activeRole = UserRole.shopkeeper;
+        _navigateTo('/login');
+      }
+    }
   }
 
-  Widget _renderActiveScreen(BuildContext context) {
-    switch (_currentRoute) {
+  void _onLoginSuccess(UserRole role) {
+    _activeRole = role;
+    _navigateTo(_dashboardRoute);
+  }
+
+  Widget _renderScreen(BuildContext context, RouteSettings settings) {
+    void goBack() => Navigator.of(context).maybePop();
+
+    switch (settings.name) {
       case '/splash':
         return SplashScreen(
           onFinish: () => _handleSplashFinish(context),
@@ -161,31 +185,7 @@ class _StockLinkAppState extends State<StockLinkApp> {
 
       case '/login':
         return LoginScreen(
-          onLoginSuccess: (role) {
-            _activeRole = role;
-            switch (role) {
-              case UserRole.shopkeeper:
-                _activeUserName = 'Apex Store';
-                _navigateTo('/shopkeeper-dashboard');
-                break;
-              case UserRole.wholesaler:
-                _activeUserName = 'Apex Wholesalers';
-                _navigateTo('/wholesaler-dashboard');
-                break;
-              case UserRole.company:
-                _activeUserName = 'National Hardware Ltd';
-                _navigateTo('/company-dashboard');
-                break;
-              case UserRole.transporter:
-                _activeUserName = 'Kamran Khan';
-                _navigateTo('/transporter-dashboard');
-                break;
-              case UserRole.admin:
-                _activeUserName = 'StockLink Admin';
-                _navigateTo('/admin-dashboard');
-                break;
-            }
-          },
+          onLoginSuccess: _onLoginSuccess,
           onNavigateToRegister: () => _navigateTo('/register'),
           onNavigateToForgotPassword: () => _navigateTo('/forgot-password'),
           onPendingApproval: () => _navigateTo('/approval-pending'),
@@ -194,12 +194,12 @@ class _StockLinkAppState extends State<StockLinkApp> {
       case '/register':
         return RegisterScreen(
           onRegisterSubmitted: () => _navigateTo('/approval-pending'),
-          onNavigateToLogin: () => _navigateTo('/login'),
+          onNavigateToLogin: goBack,
         );
 
       case '/forgot-password':
         return ForgotPasswordScreen(
-          onBackToLogin: () => _navigateTo('/login'),
+          onBackToLogin: goBack,
         );
 
       case '/approval-pending':
@@ -236,22 +236,31 @@ class _StockLinkAppState extends State<StockLinkApp> {
         );
 
       case '/admin-dashboard':
-        return AdminDashboard(
-          onBack: () => _handleLogout(context),
-          onLogout: () => _handleLogout(context),
-        );
+        return AdminDashboard(onLogout: () => _handleLogout(context));
 
       case '/order-history':
-        return OrderHistoryScreen(
-          userRole: _activeRole,
-          onBack: () => _navigateTo(_activeDashboardRoute),
-        );
+        return _activeRole == UserRole.transporter
+            ? const DeliveryRequestsScreen()
+            : OrdersScreen(
+                onBack: goBack,
+                initialTab: 2,
+                onHome: () => _navigateTo(_dashboardRoute));
 
       case '/profile':
+      case '/edit-profile':
+        final profile = context.watch<SessionProvider>().profile;
         return EditProfileScreen(
           userRole: _activeRole,
-          userName: _activeUserName,
-          onBack: () => _navigateTo(_activeDashboardRoute),
+          userName: profile?.businessName.isNotEmpty == true
+              ? profile!.businessName
+              : profile?.displayName ?? '',
+          onBack: goBack,
+        );
+
+      case '/notifications':
+        return NotificationsScreen(
+          onHomeTap: () => _navigateTo(_dashboardRoute),
+          onProfileTap: () => _navigateTo('/profile'),
         );
 
       case '/catalog':
@@ -260,46 +269,39 @@ class _StockLinkAppState extends State<StockLinkApp> {
           onSelectProduct: (product) =>
               _navigateTo('/product-detail', product: product),
           onAddToCart: (product) {},
-          onBack: () => _navigateTo(_activeDashboardRoute),
+          onBack: goBack,
         );
 
       case '/product-detail':
         return ProductDetailScreen(
-          product: _selectedProduct,
+          product: settings.arguments as Product?,
           onAddToCart: (product, qty) => _navigateTo('/cart'),
-          onBack: () => _navigateTo('/catalog'),
+          onBack: goBack,
         );
 
       case '/compare':
         return PriceComparisonScreen(
-          onBack: () => _navigateTo(_activeDashboardRoute),
+          onBack: goBack,
           onSelectSupplier: (supplier) => _navigateTo('/cart'),
         );
 
       case '/cart':
         return CartScreen(
-          onBack: () => _navigateTo('/catalog'),
-          onPlaceOrderSuccess: () => _navigateTo('/map'),
+          onBack: goBack,
+          onPlaceOrderSuccess: (isDelivery) =>
+              _navigateTo(isDelivery ? '/map' : '/orders', replace: true),
         );
 
       case '/orders':
-        return OrdersScreen(
-          onBack: () => _navigateTo(_activeDashboardRoute),
-        );
-
-      case '/edit-profile':
-        return EditProfileScreen(
-          userRole: _activeRole,
-          userName: _activeUserName,
-          onBack: () => _navigateTo(_activeDashboardRoute),
-        );
+        return _activeRole == UserRole.transporter
+            ? const DeliveryRequestsScreen()
+            : OrdersScreen(
+                onBack: goBack, onHome: () => _navigateTo(_dashboardRoute));
 
       case '/map':
         return OrderMapScreen(
-          viewerRole: _activeDashboardRoute == '/transporter-dashboard'
-              ? UserRole.transporter
-              : UserRole.shopkeeper,
-          onBack: () => _navigateTo(_activeDashboardRoute),
+          viewerRole: _activeRole,
+          onBack: goBack,
         );
 
       case '/inventory':
@@ -310,7 +312,7 @@ class _StockLinkAppState extends State<StockLinkApp> {
               _activeRole == UserRole.wholesaler
                   ? '/publish-product-wholesaler'
                   : '/publish-product-company'),
-          onBack: () => _navigateTo(_activeDashboardRoute),
+          onBack: goBack,
         );
 
       case '/inventory-add':
@@ -322,26 +324,18 @@ class _StockLinkAppState extends State<StockLinkApp> {
               _activeRole == UserRole.wholesaler
                   ? '/publish-product-wholesaler'
                   : '/publish-product-company'),
-          onBack: () => _navigateTo(_activeDashboardRoute),
+          onBack: goBack,
         );
 
       case '/publish-product-company':
-        return PublishProductScreen(
-          supplierName: 'National Hardware Ltd',
-          onBack: () => _navigateTo('/company-dashboard'),
-          onProductPublished: (product) => _navigateTo('/company-dashboard'),
-        );
-
       case '/publish-product-wholesaler':
-        return PublishProductScreen(
-          supplierName: 'Apex Wholesalers',
-          onBack: () => _navigateTo('/wholesaler-dashboard'),
-          onProductPublished: (product) => _navigateTo('/wholesaler-dashboard'),
-        );
+        return PublishProductScreen(onBack: goBack);
 
       default:
-        return LoginScreen(
-            onLoginSuccess: (role) => _navigateTo('/shopkeeper-dashboard'));
+        return Scaffold(
+          appBar: AppBar(title: const Text('Page unavailable')),
+          body: const Center(child: Text('Use Back to return to StockLink.')),
+        );
     }
   }
 
@@ -356,12 +350,11 @@ class _StockLinkAppState extends State<StockLinkApp> {
         title: 'StockLink B2B',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.themeData,
+        navigatorKey: _navigatorKey,
+        onGenerateRoute: _createRoute,
         home: Builder(
-          builder: (context) {
-            return Scaffold(
-              body: _renderActiveScreen(context),
-            );
-          },
+          builder: (context) =>
+              _renderScreen(context, const RouteSettings(name: '/splash')),
         ),
       ),
     );

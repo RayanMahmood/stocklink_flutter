@@ -62,8 +62,10 @@ class WholesalerDashboard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 // Top Suppliers Section
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                OverflowBar(
+                  alignment: MainAxisAlignment.spaceBetween,
+                  spacing: 8,
+                  overflowSpacing: 6,
                   children: [
                     const Text(
                       'Top Suppliers',
@@ -107,8 +109,10 @@ class WholesalerDashboard extends StatelessWidget {
                 const SizedBox(height: 18),
 
                 // Recent Orders Section
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                OverflowBar(
+                  alignment: MainAxisAlignment.spaceBetween,
+                  spacing: 8,
+                  overflowSpacing: 6,
                   children: [
                     const Text(
                       'Recent Orders',

@@ -10,6 +10,7 @@ import '../screens/shared/catalog_screen.dart';
 import '../screens/shared/cart_screen.dart';
 import '../screens/shared/profile_screen.dart';
 import '../screens/shared/orders_screen.dart';
+import '../screens/shared/order_map_screen.dart';
 import '../screens/shared/notifications_screen.dart';
 import '../screens/shared/price_comparison_screen.dart';
 import '../screens/shared/product_detail_screen.dart';
@@ -94,7 +95,14 @@ class AppRouter {
             path: '/compare',
             builder: (_, __) => const PriceComparisonScreen()),
         GoRoute(path: '/cart', builder: (_, __) => const CartScreen()),
-        GoRoute(path: '/orders', builder: (_, __) => const OrdersScreen()),
+        GoRoute(
+          path: '/orders',
+          builder: (context, state) => OrdersScreen(
+            onTrack: () => context.push('/map'),
+            onProfile: () => context.push('/profile'),
+          ),
+        ),
+        GoRoute(path: '/map', builder: (_, __) => const OrderMapScreen()),
         GoRoute(path: '/profile', builder: (_, __) => const ProfileScreen()),
         GoRoute(
             path: '/notifications',

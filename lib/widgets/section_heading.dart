@@ -17,7 +17,12 @@ class SectionHeading extends StatelessWidget {
                       .titleLarge
                       ?.copyWith(fontWeight: FontWeight.w800))),
           if (actionLabel != null)
-            TextButton(onPressed: onAction, child: Text(actionLabel!)),
+            Flexible(
+              child: Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: TextButton(onPressed: onAction, child: Text(actionLabel!)),
+              ),
+            ),
         ],
       );
 }

@@ -7,6 +7,7 @@ import 'package:geocoding/geocoding.dart';
 import 'package:http/http.dart' as http;
 import '../../theme/app_theme.dart';
 import '../../models/location_result.dart';
+import '../../core/delivery_location.dart';
 
 enum MapTileType { standard, satellite, topo }
 
@@ -14,12 +15,14 @@ class LocationPickerScreen extends StatefulWidget {
   final double? initialLatitude;
   final double? initialLongitude;
   final String? initialAddress;
+  final String? initialCity;
 
   const LocationPickerScreen({
     super.key,
     this.initialLatitude,
     this.initialLongitude,
     this.initialAddress,
+    this.initialCity,
   });
 
   @override
@@ -28,16 +31,19 @@ class LocationPickerScreen extends StatefulWidget {
 
 class _LocationPickerScreenState extends State<LocationPickerScreen> {
   final MapController _mapController = MapController();
-  
+
   // Default fallback center: Islamabad, Pakistan
   static const double _defaultLat = 33.6844;
   static const double _defaultLng = 73.0479;
 
   late double _selectedLat;
   late double _selectedLng;
-  String _selectedAddress = 'Fetching location...';
-  String _selectedCity = 'Islamabad';
-  String _selectedCountry = 'Pakistan';
+  String _selectedAddress = 'Tap the map or search for an address.';
+  String _selectedCity = '';
+  String _selectedCountry = '';
+  bool _hasSelection = false;
+  bool _mapReady = false;
+  int _lookupVersion = 0;
 
   bool _isLoadingAddress = false;
   bool _isGettingLocation = false;
@@ -47,12 +53,20 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
   @override
   void initState() {
     super.initState();
-    _selectedLat = widget.initialLatitude ?? _defaultLat;
-    _selectedLng = widget.initialLongitude ?? _defaultLng;
-    if (widget.initialAddress != null && widget.initialAddress!.isNotEmpty) {
-      _selectedAddress = widget.initialAddress!;
-    } else {
-      _reverseGeocode(_selectedLat, _selectedLng);
+    final point =
+        deliveryPoint(widget.initialLatitude, widget.initialLongitude);
+    _selectedLat = point?.latitude ?? _defaultLat;
+    _selectedLng = point?.longitude ?? _defaultLng;
+    _selectedCity = widget.initialCity?.trim() ?? '';
+    _hasSelection = point != null;
+    final address = widget.initialAddress?.trim() ?? '';
+    _searchController.text = address;
+    if (point != null) {
+      if (address.isNotEmpty) {
+        _selectedAddress = address;
+      } else {
+        _reverseGeocode(point.latitude, point.longitude);
+      }
     }
   }
 
@@ -75,20 +89,27 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
   }
 
   Future<void> _reverseGeocode(double lat, double lng) async {
+    final version = ++_lookupVersion;
     setState(() {
+      _hasSelection = true;
+      _selectedAddress = 'Looking up the selected pin…';
+      _selectedCity = '';
+      _selectedCountry = '';
       _isLoadingAddress = true;
       _selectedLat = lat;
       _selectedLng = lng;
     });
 
     try {
-      List<Placemark> placemarks = await placemarkFromCoordinates(lat, lng);
+      final placemarks = await placemarkFromCoordinates(lat, lng)
+          .timeout(const Duration(seconds: 7));
+      if (!mounted || version != _lookupVersion) return;
       if (placemarks.isNotEmpty) {
         final place = placemarks.first;
         final street = place.street ?? place.subLocality ?? '';
         final locality = place.locality ?? place.subAdministrativeArea ?? '';
         final country = place.country ?? '';
-        
+
         final formattedAddress = [
           if (street.isNotEmpty) street,
           if (locality.isNotEmpty) locality,
@@ -100,8 +121,8 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
             _selectedAddress = formattedAddress.isNotEmpty
                 ? formattedAddress
                 : 'Lat: ${lat.toStringAsFixed(4)}, Lng: ${lng.toStringAsFixed(4)}';
-            _selectedCity = locality.isNotEmpty ? locality : 'Islamabad';
-            _selectedCountry = country.isNotEmpty ? country : 'Pakistan';
+            _selectedCity = locality;
+            _selectedCountry = country;
             _isLoadingAddress = false;
           });
         }
@@ -109,19 +130,25 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
       }
     } catch (_) {}
 
+    if (!mounted || version != _lookupVersion) return;
     // Fallback: OpenStreetMap Nominatim
     try {
       final response = await http.get(
-        Uri.parse('https://nominatim.openstreetmap.org/reverse?format=json&lat=$lat&lon=$lng'),
+        Uri.parse(
+            'https://nominatim.openstreetmap.org/reverse?format=json&lat=$lat&lon=$lng'),
         headers: {'User-Agent': 'StockLink_Flutter_App'},
-      );
+      ).timeout(const Duration(seconds: 7));
 
+      if (!mounted || version != _lookupVersion) return;
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         final displayName = data['display_name'] as String?;
         final addressObj = data['address'] as Map<String, dynamic>?;
-        final city = addressObj?['city'] ?? addressObj?['town'] ?? addressObj?['state'] ?? 'Islamabad';
-        final country = addressObj?['country'] ?? 'Pakistan';
+        final city = addressObj?['city'] ??
+            addressObj?['town'] ??
+            addressObj?['state'] ??
+            '';
+        final country = addressObj?['country'] ?? '';
 
         if (displayName != null && mounted) {
           setState(() {
@@ -135,7 +162,7 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
       }
     } catch (_) {}
 
-    if (mounted) {
+    if (mounted && version == _lookupVersion) {
       setState(() {
         _selectedAddress =
             'Location Pin (${lat.toStringAsFixed(4)}, ${lng.toStringAsFixed(4)})';
@@ -145,6 +172,7 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
   }
 
   Future<void> _getCurrentLocation() async {
+    final version = _lookupVersion;
     setState(() => _isGettingLocation = true);
 
     try {
@@ -194,10 +222,11 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
         locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.high,
         ),
-      );
+      ).timeout(const Duration(seconds: 15));
 
+      if (!mounted || version != _lookupVersion) return;
       final newLatLng = LatLng(position.latitude, position.longitude);
-      _mapController.move(newLatLng, 16.0);
+      if (_mapReady) _mapController.move(newLatLng, 16.0);
       await _reverseGeocode(position.latitude, position.longitude);
     } catch (e) {
       if (mounted) {
@@ -215,28 +244,34 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
 
   Future<void> _searchAndNavigate() async {
     final query = _searchController.text.trim();
-    if (query.isEmpty) return;
+    if (query.isEmpty || _isLoadingAddress) return;
 
     FocusScope.of(context).unfocus();
+    final version = ++_lookupVersion;
     setState(() => _isLoadingAddress = true);
 
     try {
-      List<Location> locations = await locationFromAddress(query);
+      final locations =
+          await locationFromAddress(query).timeout(const Duration(seconds: 7));
+      if (!mounted || version != _lookupVersion) return;
       if (locations.isNotEmpty) {
         final loc = locations.first;
         final target = LatLng(loc.latitude, loc.longitude);
-        _mapController.move(target, 15.0);
+        if (_mapReady) _mapController.move(target, 15.0);
         await _reverseGeocode(loc.latitude, loc.longitude);
         return;
       }
     } catch (_) {}
 
+    if (!mounted || version != _lookupVersion) return;
     try {
       final response = await http.get(
-        Uri.parse('https://nominatim.openstreetmap.org/search?format=json&q=${Uri.encodeComponent(query)}'),
+        Uri.parse(
+            'https://nominatim.openstreetmap.org/search?format=json&q=${Uri.encodeComponent(query)}'),
         headers: {'User-Agent': 'StockLink_Flutter_App'},
-      );
+      ).timeout(const Duration(seconds: 7));
 
+      if (!mounted || version != _lookupVersion) return;
       if (response.statusCode == 200) {
         final List results = jsonDecode(response.body);
         if (results.isNotEmpty) {
@@ -244,20 +279,18 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
           final lat = double.parse(first['lat']);
           final lon = double.parse(first['lon']);
           final target = LatLng(lat, lon);
-          _mapController.move(target, 15.0);
+          if (_mapReady) _mapController.move(target, 15.0);
           await _reverseGeocode(lat, lon);
           return;
         }
       }
     } catch (_) {}
 
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('No location found for "$query"')),
-      );
-    }
-
-    if (mounted) setState(() => _isLoadingAddress = false);
+    if (!mounted || version != _lookupVersion) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('No location found for "$query"')),
+    );
+    setState(() => _isLoadingAddress = false);
   }
 
   void _confirmSelection() {
@@ -331,6 +364,10 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
             options: MapOptions(
               initialCenter: LatLng(_selectedLat, _selectedLng),
               initialZoom: 15.0,
+              onMapReady: () {
+                _mapReady = true;
+                _mapController.move(LatLng(_selectedLat, _selectedLng), 15);
+              },
               onTap: (tapPosition, point) {
                 _mapController.move(point, _mapController.camera.zoom);
                 _reverseGeocode(point.latitude, point.longitude);
@@ -343,16 +380,17 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
               ),
               MarkerLayer(
                 markers: [
-                  Marker(
-                    point: LatLng(_selectedLat, _selectedLng),
-                    width: 50,
-                    height: 50,
-                    child: const Icon(
-                      Icons.location_pin,
-                      color: Colors.redAccent,
-                      size: 46,
+                  if (_hasSelection)
+                    Marker(
+                      point: LatLng(_selectedLat, _selectedLng),
+                      width: 50,
+                      height: 50,
+                      child: const Icon(
+                        Icons.location_pin,
+                        color: Colors.redAccent,
+                        size: 46,
+                      ),
                     ),
-                  ),
                 ],
               ),
             ],
@@ -365,7 +403,8 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
             right: 0,
             child: Center(
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                 decoration: BoxDecoration(
                   color: AppTheme.navy.withValues(alpha: 0.9),
                   borderRadius: BorderRadius.circular(20),
@@ -459,98 +498,113 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
             bottom: 0,
             left: 0,
             right: 0,
-            child: Container(
-              padding: const EdgeInsets.all(20),
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black12,
-                    blurRadius: 10,
-                    offset: Offset(0, -3),
-                  ),
-                ],
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Row(
-                    children: [
-                      Icon(Icons.location_on_rounded,
-                          color: AppTheme.blue, size: 22),
-                      SizedBox(width: 8),
-                      Text(
-                        'Selected Location Detail',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w900,
-                          color: AppTheme.navy,
+            child: SafeArea(
+              top: false,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(context).height * 0.55,
+                ),
+                child: SingleChildScrollView(
+                  child: Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      borderRadius:
+                          BorderRadius.vertical(top: Radius.circular(24)),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black12,
+                          blurRadius: 10,
+                          offset: Offset(0, -3),
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-
-                  Text(
-                    _selectedAddress,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.bold,
-                      color: AppTheme.navy,
+                      ],
                     ),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 6),
-
-                  Row(
-                    children: [
-                      Chip(
-                        avatar: const Icon(Icons.location_city_rounded,
-                            size: 14, color: AppTheme.blue),
-                        label: Text(
-                          _selectedCity.isNotEmpty
-                              ? _selectedCity
-                              : 'Islamabad',
-                          style: const TextStyle(fontSize: 11),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Row(
+                          children: [
+                            Icon(Icons.location_on_rounded,
+                                color: AppTheme.blue, size: 22),
+                            SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                'Selected location',
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w900,
+                                  color: AppTheme.navy,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                        backgroundColor: AppTheme.surface,
-                        visualDensity: VisualDensity.compact,
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        'Lat: ${_selectedLat.toStringAsFixed(5)}, Lng: ${_selectedLng.toStringAsFixed(5)}',
-                        style: const TextStyle(
-                            fontSize: 11, color: AppTheme.textMuted),
-                      ),
-                    ],
-                  ),
-
-                  const SizedBox(height: 16),
-
-                  SizedBox(
-                    width: double.infinity,
-                    height: 48,
-                    child: ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppTheme.navy,
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
+                        const SizedBox(height: 10),
+                        Text(
+                          _selectedAddress,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            color: AppTheme.navy,
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                      ),
-                      onPressed: _confirmSelection,
-                      icon: const Icon(Icons.check_circle_rounded),
-                      label: const Text(
-                        'Confirm Selected Location',
-                        style: TextStyle(
-                            fontSize: 14, fontWeight: FontWeight.w800),
-                      ),
+                        const SizedBox(height: 6),
+                        if (_hasSelection)
+                          Wrap(
+                            spacing: 8,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              if (_selectedCity.isNotEmpty)
+                                Chip(
+                                  avatar: const Icon(
+                                      Icons.location_city_rounded,
+                                      size: 14,
+                                      color: AppTheme.blue),
+                                  label: Text(
+                                    _selectedCity,
+                                    style: const TextStyle(fontSize: 11),
+                                  ),
+                                  backgroundColor: AppTheme.surface,
+                                  visualDensity: VisualDensity.compact,
+                                ),
+                              Text(
+                                'Lat: ${_selectedLat.toStringAsFixed(5)}, Lng: ${_selectedLng.toStringAsFixed(5)}',
+                                style: const TextStyle(
+                                    fontSize: 11, color: AppTheme.textMuted),
+                              ),
+                            ],
+                          ),
+                        const SizedBox(height: 16),
+                        SizedBox(
+                          width: double.infinity,
+                          child: ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppTheme.navy,
+                              foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                            onPressed: _hasSelection &&
+                                    !_isLoadingAddress &&
+                                    !_isGettingLocation
+                                ? _confirmSelection
+                                : null,
+                            icon: const Icon(Icons.check_circle_rounded),
+                            label: const Text(
+                              'Confirm location',
+                              style: TextStyle(
+                                  fontSize: 14, fontWeight: FontWeight.w800),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ],
+                ),
               ),
             ),
           ),

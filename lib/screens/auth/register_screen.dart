@@ -1145,6 +1145,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
                       // Role Selector
                       DropdownButtonFormField<UserRole>(
+                        isExpanded: true,
                         initialValue: _selectedRole,
                         decoration: AppTheme.inputDecoration(
                           hintText: 'Select Account Role',

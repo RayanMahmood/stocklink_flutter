@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../core/delivery_location.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
@@ -36,21 +37,43 @@ class OrderService {
     required AppUser transporter,
     required String deliveryCity,
   }) async {
-    if (transporter.city.trim().toLowerCase() !=
-        deliveryCity.trim().toLowerCase()) {
-      throw Exception(
-        'Transporter city (${transporter.city}) does not match delivery city ($deliveryCity).',
-      );
-    }
+    final sellerUid = FirebaseAuth.instance.currentUser?.uid;
+    if (sellerUid == null) throw StateError('Sign in to assign a transporter.');
+    final orderRef = _db.collection('orders').doc(orderId);
+    final driverRef = _db.collection('users').doc(transporter.uid);
+    await _db.runTransaction((transaction) async {
+      final orderDoc = await transaction.get(orderRef);
+      final order = orderDoc.data();
+      if (order == null || order['sellerId'] != sellerUid ||
+          order['fulfillment'] != 'delivery') {
+        throw StateError('This order is unavailable for transporter assignment.');
+      }
+      if (order['status'] == 'dispatched' && order['transporterId'] == transporter.uid) return;
+      if (order['status'] != 'confirmed' ||
+          (order['transporterId'] as String? ?? '').isNotEmpty) {
+        throw StateError('Only confirmed, unassigned deliveries can be assigned.');
+      }
 
-    final docRef = _db.collection('orders').doc(orderId);
-    await docRef.update({
-      'transporterId': transporter.uid,
-      'transporterName': transporter.displayName,
-      'transporterCity': transporter.city,
-      'assignedAt': FieldValue.serverTimestamp(),
-      'status': 'dispatched',
-      'updatedAt': FieldValue.serverTimestamp(),
+      final driverDoc = await transaction.get(driverRef);
+      final profile = driverDoc.data();
+      final orderCity = (order['deliveryCity'] as String? ?? '').trim().toLowerCase();
+      final driverCity = (profile?['city'] as String? ?? '').trim();
+      if (profile?['role'] != 'transporter' ||
+          profile?['approvalStatus'] != 'approved' ||
+          orderCity.isEmpty ||
+          orderCity != deliveryCity.trim().toLowerCase() ||
+          orderCity != driverCity.toLowerCase()) {
+        throw StateError('Select an approved transporter from the order’s delivery city.');
+      }
+
+      transaction.update(orderRef, {
+        'transporterId': transporter.uid,
+        'transporterName': profile?['displayName'] as String? ?? transporter.displayName,
+        'transporterCity': driverCity,
+        'assignedAt': FieldValue.serverTimestamp(),
+        'status': 'dispatched',
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
     });
   }
 
@@ -79,6 +102,8 @@ class OrderService {
     required double deliveryCharge,
     String deliveryAddress = '',
     String deliveryCity = 'Islamabad',
+    double? deliveryLatitude,
+    double? deliveryLongitude,
   }) async {
     if (items.isEmpty) throw StateError('Your cart is empty.');
     for (final item in items) {
@@ -103,6 +128,15 @@ class OrderService {
           buyer?.displayName ?? authUser.displayName ?? 'Buyer';
       final effectiveBuyerPhone = buyer?.phone ?? '';
       final effectiveBuyerBusiness = buyer?.businessName ?? '';
+
+      final savedAddress = buyer?.address.trim() ?? '';
+      final matchesProfile = savedAddress.isNotEmpty &&
+          deliveryAddress.trim().toLowerCase() == savedAddress.toLowerCase() &&
+          deliveryCity.trim().toLowerCase() == buyer!.city.trim().toLowerCase();
+      final point = fulfillment == 'delivery'
+          ? deliveryPoint(deliveryLatitude, deliveryLongitude) ??
+              (matchesProfile ? deliveryPoint(buyer.latitude, buyer.longitude) : null)
+          : null;
 
       final orderId = _uuid.v4();
       final itemsSubtotal =
@@ -136,6 +170,8 @@ class OrderService {
         'deliveryAddress': deliveryAddress.trim(),
         'deliveryCity':
             deliveryCity.trim().isEmpty ? 'Islamabad' : deliveryCity.trim(),
+        'deliveryLatitude': point?.latitude ?? 0.0,
+        'deliveryLongitude': point?.longitude ?? 0.0,
         'status': 'pending',
         'createdAt': FieldValue.serverTimestamp(),
         'updatedAt': FieldValue.serverTimestamp(),
@@ -188,6 +224,8 @@ class OrderService {
     required double deliveryChargePerOrder,
     String deliveryAddress = '',
     String deliveryCity = 'Islamabad',
+    double? deliveryLatitude,
+    double? deliveryLongitude,
   }) async {
     if (items.isEmpty) throw StateError('Your cart is empty.');
 
@@ -218,6 +256,8 @@ class OrderService {
             fulfillment == 'delivery' ? deliveryChargePerOrder : 0.0,
         deliveryAddress: deliveryAddress,
         deliveryCity: deliveryCity,
+        deliveryLatitude: deliveryLatitude,
+        deliveryLongitude: deliveryLongitude,
       );
       createdOrderIds.add(orderId);
     }
@@ -232,8 +272,7 @@ class OrderService {
     if (user.role == 'admin') {
       // Admin sees all orders
     } else if (user.role == 'transporter') {
-      // Transporters see delivery orders or orders assigned to them in their city
-      query = query.where('fulfillment', isEqualTo: 'delivery');
+      query = query.where('transporterId', isEqualTo: user.uid);
     } else if (user.role == 'company' || user.role == 'wholesaler') {
       // Sellers see orders where sellerId is their UID
       query = query.where('sellerId', isEqualTo: user.uid);
@@ -250,6 +289,12 @@ class OrderService {
       return orders;
     });
   }
+
+  Stream<MarketOrder?> watchOrder(String orderId) =>
+      _db.collection('orders').doc(orderId).snapshots().map((snapshot) {
+        final data = snapshot.data();
+        return data == null ? null : MarketOrder.fromMap(snapshot.id, data);
+      });
 
   /// Watch purchase orders specifically for wholesaler/company when buying from others.
   Stream<List<MarketOrder>> watchPurchaseOrders(String buyerId) {
@@ -272,11 +317,31 @@ class OrderService {
     await docRef.delete();
   }
 
+  Future<void> completeTransporterDelivery(String orderId, String uid) async {
+    final ref = _db.collection('orders').doc(orderId);
+    await _db.runTransaction((tx) async {
+      final data = (await tx.get(ref)).data();
+      if (data == null || data['fulfillment'] != 'delivery' ||
+          data['transporterId'] != uid || uid.isEmpty) {
+        throw StateError('This delivery is no longer assigned to you.');
+      }
+      if (data['status'] == 'delivered') return;
+      if (data['status'] != 'dispatched') {
+        throw StateError('Only dispatched orders can be completed.');
+      }
+      tx.update(ref, {
+        'status': 'delivered',
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    });
+  }
+
   /// Update the status of an order using an atomic transaction.
   Future<void> updateOrderStatus(
     String orderId,
     String newStatus, {
     String? transporterId,
+    String? expectedStatus,
   }) async {
     final docRef = _db.collection('orders').doc(orderId);
 
@@ -289,6 +354,9 @@ class OrderService {
 
       final data = doc.data()!;
       final currentStatus = data['status'] as String? ?? 'pending';
+      if (expectedStatus != null && currentStatus != expectedStatus) {
+        throw StateError('The order changed. Open its current details and try again.');
+      }
 
       final isRestorationStatus = (newStatus == 'cancelled' || newStatus == 'rejected') &&
           currentStatus != 'cancelled' &&
