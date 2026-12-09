@@ -14,23 +14,27 @@ LatLng? deliveryPoint(double? latitude, double? longitude) {
   return LatLng(latitude, longitude);
 }
 
-/// Google Maps uses the driver's device location as the origin when available.
+/// With an explicit origin, Google Maps opens a route preview.
 Uri? googleMapsDrivingDirections({
   required String address,
   required String city,
+  String origin = '',
   double? latitude,
   double? longitude,
 }) {
+  final start = origin.trim();
   final point = deliveryPoint(latitude, longitude);
   final destination = point == null
-      ? (address.trim().isEmpty ? '' : formatDeliveryAddress(address, city))
+      ? (address.trim().isEmpty && start.isEmpty
+          ? ''
+          : formatDeliveryAddress(address, city))
       : '${point.latitude},${point.longitude}';
   if (destination.isEmpty) return null;
   return Uri.https('www.google.com', '/maps/dir/', {
     'api': '1',
     'destination': destination,
     'travelmode': 'driving',
-    'dir_action': 'navigate',
+    if (start.isEmpty) 'dir_action': 'navigate' else 'origin': start,
   });
 }
 

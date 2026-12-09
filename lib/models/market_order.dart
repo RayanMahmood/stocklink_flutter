@@ -8,6 +8,8 @@ class MarketOrder {
     required this.createdAt,
     required this.items,
     this.fulfillment = 'pickup',
+    this.pickupAddress = '',
+    this.pickupCity = '',
     this.deliveryAddress = '',
     this.deliveryCity = 'Islamabad',
     this.deliveryLatitude = 0.0,
@@ -33,6 +35,8 @@ class MarketOrder {
   final DateTime createdAt;
   final List<Map<String, dynamic>> items;
   final String fulfillment;
+  final String pickupAddress;
+  final String pickupCity;
   final String deliveryAddress;
   final String deliveryCity;
   final double deliveryLatitude;
@@ -71,6 +75,8 @@ class MarketOrder {
             .whereType<Map<String, dynamic>>()
             .toList(),
         fulfillment: map['fulfillment'] as String? ?? 'pickup',
+        pickupAddress: map['pickupAddress'] as String? ?? '',
+        pickupCity: map['pickupCity'] as String? ?? '',
         deliveryAddress: map['deliveryAddress'] as String? ?? '',
         deliveryCity: map['deliveryCity'] as String? ?? 'Islamabad',
         deliveryLatitude: (map['deliveryLatitude'] as num? ??
@@ -100,6 +106,8 @@ class MarketOrder {
         'deliveryCharge': deliveryCharge,
         'total': total,
         'fulfillment': fulfillment,
+        'pickupAddress': pickupAddress,
+        'pickupCity': pickupCity,
         'deliveryAddress': deliveryAddress,
         'deliveryCity': deliveryCity,
         'deliveryLatitude': deliveryLatitude,

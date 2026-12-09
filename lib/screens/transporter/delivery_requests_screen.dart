@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/delivery_location.dart';
 import '../../core/formatters.dart';
 import '../../models/models.dart';
 import '../../providers/session_provider.dart';
@@ -109,6 +110,7 @@ class _DeliveryRequestsScreenState extends State<DeliveryRequestsScreen> {
   }
 
   Widget _orderCard(MarketOrder order) {
+    final pickup = formatDeliveryAddress(order.pickupAddress, order.pickupCity);
     final shortId = order.id.length > 8 ? order.id.substring(0, 8) : order.id;
     return Card(
       child: Padding(
@@ -120,6 +122,7 @@ class _DeliveryRequestsScreenState extends State<DeliveryRequestsScreen> {
                 'Order #${shortId.toUpperCase()} • ${order.isDelivered ? 'Delivered' : 'Dispatched'}',
                 style: Theme.of(context).textTheme.titleMedium),
             Text('Pickup: ${order.sellerName}'),
+            if (pickup.isNotEmpty) Text(pickup),
             Text('Receiver: ${order.buyerName}'),
             Text('Destination: ${order.deliveryAddress} ${order.deliveryCity}'
                 .trim()),

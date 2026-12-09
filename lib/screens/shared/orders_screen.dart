@@ -124,14 +124,18 @@ class _OrdersScreenState extends State<OrdersScreen>
 
   void _showAssignTransporterModal(
       BuildContext context, MarketOrder order) async {
-    final city =
-    order.deliveryCity.isNotEmpty ? order.deliveryCity : 'Islamabad';
+    final eligible = _orderService.getEligibleTransporters(order);
 
     showDialog(
       context: context,
       builder: (ctx) => FutureBuilder<List<AppUser>>(
-        future: _orderService.getEligibleTransporters(city),
+        future: eligible,
         builder: (ctx, snapshot) {
+          if (snapshot.hasError) {
+            return const AlertDialog(
+              content: Text('Could not load eligible transporters.'),
+            );
+          }
           if (!snapshot.hasData) {
             return const AlertDialog(
                 content: SizedBox(
@@ -148,7 +152,7 @@ class _OrdersScreenState extends State<OrdersScreen>
                     color: AppTheme.blue, size: 24),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text('Assign Transporter ($city)',
+                  child: Text('Assign Transporter',
                       style: const TextStyle(
                           fontWeight: FontWeight.bold, fontSize: 16)),
                 ),
@@ -166,7 +170,7 @@ class _OrdersScreenState extends State<OrdersScreen>
                         color: AppTheme.warning, size: 36),
                     const SizedBox(height: 10),
                     Text(
-                      'No approved transporters are currently available in your city ($city).',
+                      'No approved transporters are available in the pickup or delivery city.',
                       textAlign: TextAlign.center,
                       style: const TextStyle(
                           fontSize: 13,
@@ -207,7 +211,6 @@ class _OrdersScreenState extends State<OrdersScreen>
                             await _orderService.assignTransporterToOrder(
                               orderId: order.id,
                               transporter: t,
-                              deliveryCity: city,
                             );
                             if (context.mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(
@@ -502,7 +505,7 @@ class _OrdersScreenState extends State<OrdersScreen>
       if (newStatus == 'confirmed' && order.fulfillment == 'delivery') {
         message = 'Order confirmed. Assign a transporter from the order details.';
         try {
-          final assigned = await _orderService.autoAssignCityTransporter(order.id, order.deliveryCity);
+          final assigned = await _orderService.autoAssignTransporter(order);
           if (assigned != null) {
             message = 'Order confirmed and dispatched to ${assigned.displayName}.';
           }
@@ -828,7 +831,7 @@ class _OrdersScreenState extends State<OrdersScreen>
                             icon: const Icon(Icons.local_shipping_rounded,
                                 size: 18),
                             label: Text(
-                                'Assign City-Matched Transporter (${order.deliveryCity})'),
+                                'Assign Transporter'),
                           ),
                         ),
                         const SizedBox(height: 8),

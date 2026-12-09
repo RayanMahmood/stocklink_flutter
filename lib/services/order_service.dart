@@ -14,9 +14,12 @@ class OrderService {
   final FirebaseFirestore _db;
   final _uuid = const Uuid();
 
-  /// Query approved transporters from Firestore in the specified delivery city.
-  Future<List<AppUser>> getEligibleTransporters(String city) async {
-    final normalizedCity = city.trim().toLowerCase();
+  Future<List<AppUser>> getEligibleTransporters(MarketOrder order) async {
+    if (order.sellerId.isEmpty) return [];
+    final seller = await _db.collection('users').doc(order.sellerId).get();
+    final pickup = (seller.data()?['city'] as String? ?? '').trim().toLowerCase();
+    final destination = order.deliveryCity.trim().toLowerCase();
+    final cities = {pickup, destination}..remove('');
     final snapshot = await _db
         .collection('users')
         .where('role', isEqualTo: 'transporter')
@@ -25,17 +28,19 @@ class OrderService {
 
     final transporters = snapshot.docs
         .map((doc) => AppUser.fromMap(doc.id, doc.data()))
-        .where((u) => u.city.trim().toLowerCase() == normalizedCity)
+        .where((u) => cities.contains(u.city.trim().toLowerCase()))
         .toList();
 
-    return transporters;
+    return [
+      ...transporters.where((driver) => driver.city.trim().toLowerCase() == pickup),
+      ...transporters.where((driver) => driver.city.trim().toLowerCase() != pickup),
+    ];
   }
 
   /// Assign a transporter to an order with city matching validation.
   Future<void> assignTransporterToOrder({
     required String orderId,
     required AppUser transporter,
-    required String deliveryCity,
   }) async {
     final sellerUid = FirebaseAuth.instance.currentUser?.uid;
     if (sellerUid == null) throw StateError('Sign in to assign a transporter.');
@@ -55,18 +60,27 @@ class OrderService {
       }
 
       final driverDoc = await transaction.get(driverRef);
+      final sellerDoc = await transaction.get(_db.collection('users').doc(sellerUid));
+      final seller = sellerDoc.data();
+      final pickupCity = (seller?['city'] as String? ?? '').trim();
       final profile = driverDoc.data();
       final orderCity = (order['deliveryCity'] as String? ?? '').trim().toLowerCase();
       final driverCity = (profile?['city'] as String? ?? '').trim();
+      final normalizedDriverCity = driverCity.toLowerCase();
       if (profile?['role'] != 'transporter' ||
           profile?['approvalStatus'] != 'approved' ||
           orderCity.isEmpty ||
-          orderCity != deliveryCity.trim().toLowerCase() ||
-          orderCity != driverCity.toLowerCase()) {
-        throw StateError('Select an approved transporter from the order’s delivery city.');
+          driverCity.isEmpty ||
+          (orderCity != normalizedDriverCity &&
+              pickupCity.toLowerCase() != normalizedDriverCity)) {
+        throw StateError(
+          'Select an approved transporter from the pickup or delivery city.',
+        );
       }
 
       transaction.update(orderRef, {
+        'pickupCity': pickupCity,
+        'pickupAddress': (seller?['address'] as String? ?? '').trim(),
         'transporterId': transporter.uid,
         'transporterName': profile?['displayName'] as String? ?? transporter.displayName,
         'transporterCity': driverCity,
@@ -77,16 +91,14 @@ class OrderService {
     });
   }
 
-  /// Automatically find and assign an approved city-matched transporter to an order upon confirmation.
-  Future<AppUser?> autoAssignCityTransporter(String orderId, String deliveryCity) async {
-    final eligible = await getEligibleTransporters(deliveryCity);
+  Future<AppUser?> autoAssignTransporter(MarketOrder order) async {
+    final eligible = await getEligibleTransporters(order);
     if (eligible.isEmpty) return null;
 
     final transporter = eligible.first;
     await assignTransporterToOrder(
-      orderId: orderId,
+      orderId: order.id,
       transporter: transporter,
-      deliveryCity: deliveryCity,
     );
     return transporter;
   }

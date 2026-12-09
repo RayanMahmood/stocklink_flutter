@@ -445,7 +445,7 @@ class _TransporterDashboardState extends State<TransporterDashboard> {
                                                   color: AppTheme.navy)),
                                           const SizedBox(height: 6),
                                           Text(
-                                              '🏢 Supplier: ${order.sellerName}',
+                                              '🏢 Supplier: ${order.sellerName}${order.pickupCity.isEmpty ? '' : ' (${order.pickupCity})'}',
                                               style: const TextStyle(
                                                   fontSize: 12,
                                                   color: AppTheme.navy)),

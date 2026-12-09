@@ -272,6 +272,17 @@ class _DeliveryDetailsState extends State<_DeliveryDetails> {
   Widget build(BuildContext context) {
     final address =
         formatDeliveryAddress(_order.deliveryAddress, _order.deliveryCity);
+    final pickup =
+        formatDeliveryAddress(_order.pickupAddress, _order.pickupCity);
+    final route = widget.driverUid == null || pickup.isEmpty
+        ? null
+        : googleMapsDrivingDirections(
+            origin: pickup,
+            address: _order.deliveryAddress,
+            city: _order.deliveryCity,
+            latitude: _order.deliveryLatitude,
+            longitude: _order.deliveryLongitude,
+          );
     final saved =
         deliveryPoint(_order.deliveryLatitude, _order.deliveryLongitude) !=
             null;
@@ -328,6 +339,11 @@ class _DeliveryDetailsState extends State<_DeliveryDetails> {
           },
         ),
         const SizedBox(height: 16),
+        if (widget.driverUid != null && pickup.isNotEmpty) ...[
+          Text('Pickup address', style: Theme.of(context).textTheme.titleMedium),
+          SelectableText(pickup),
+          const SizedBox(height: 12),
+        ],
         Text('Delivery address',
             style: Theme.of(context).textTheme.titleMedium),
         SelectableText(address.isEmpty ? 'Unavailable' : address),
@@ -347,6 +363,12 @@ class _DeliveryDetailsState extends State<_DeliveryDetails> {
                 },
                 icon: const Icon(Icons.copy_outlined),
                 label: const Text('Copy address'),
+              ),
+            if (route != null)
+              OutlinedButton.icon(
+                onPressed: () => _openDrivingRoute(route),
+                icon: const Icon(Icons.route_outlined),
+                label: const Text('View pickup-to-delivery route'),
               ),
             if (directions != null)
               FilledButton.icon(

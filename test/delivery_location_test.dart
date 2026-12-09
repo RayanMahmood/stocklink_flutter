@@ -54,6 +54,17 @@ void main() {
     expect(googleMapsDrivingDirections(address: '', city: 'Lahore'), isNull);
   });
 
+  test('previews a route from the pickup address to another city', () {
+    final uri = googleMapsDrivingDirections(
+      origin: 'Main Road, Rawalpindi',
+      address: '',
+      city: 'Lahore',
+    )!;
+    expect(uri.queryParameters['origin'], 'Main Road, Rawalpindi');
+    expect(uri.queryParameters['destination'], 'Lahore');
+    expect(uri.queryParameters['dir_action'], isNull);
+  });
+
   testWidgets('delivery map starts on the saved pin and can recenter on mobile',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(320, 568));
