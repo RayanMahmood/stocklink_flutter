@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/stocklink_icon_tile.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -7,6 +8,7 @@ import '../../core/formatters.dart';
 import '../../models/models.dart';
 import '../../providers/session_provider.dart';
 import '../../services/order_service.dart';
+import '../../widgets/delivery_progress_actions.dart';
 import '../../widgets/empty_state.dart';
 import '../shared/order_map_screen.dart';
 
@@ -22,26 +24,33 @@ class _DeliveryRequestsScreenState extends State<DeliveryRequestsScreen> {
   final _saving = <String>{};
   String? _uid;
   Stream<List<MarketOrder>>? _orders;
+  Stream<List<MarketOrder>>? _available;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final profile = context.watch<SessionProvider>().profile;
     final uid = profile?.role == 'transporter' ? profile?.uid : null;
-    if (_uid == uid) return;
-    _uid = uid;
-    _orders = uid == null ? null : _service.watchOrdersForUser(profile!);
+    if (_uid != uid) {
+      _uid = uid;
+      _orders = uid == null ? null : _service.watchOrdersForUser(profile!);
+    }
+    if (uid != null && profile?.approvalStatus == 'approved') {
+      _available ??= _service.watchAvailableDeliveries();
+    } else {
+      _available = null;
+    }
   }
 
-  Future<void> _complete(MarketOrder order) async {
-    final uid = _uid;
-    if (uid == null || !_saving.add(order.id)) return;
+  Future<void> _claim(MarketOrder order) async {
+    if (!_saving.add(order.id)) return;
     setState(() {});
     try {
-      await _service.completeTransporterDelivery(order.id, uid);
-      if (mounted) _message('Delivery completed.');
+      await _service.claimDelivery(order.id);
+      if (mounted)
+        _message('Delivery accepted. See Assigned for pickup details.');
     } catch (error) {
-      if (mounted) _message('Unable to complete delivery: $error');
+      if (mounted) _message('Unable to accept delivery: $error');
     } finally {
       if (mounted) setState(() => _saving.remove(order.id));
     }
@@ -67,50 +76,90 @@ class _DeliveryRequestsScreenState extends State<DeliveryRequestsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Assigned deliveries')),
-      body: _uid == null
-          ? const Center(
-              child: Text('Sign in as a transporter to view deliveries.'))
-          : StreamBuilder<List<MarketOrder>>(
-              key: ValueKey(_uid),
-              stream: _orders,
-              builder: (context, snapshot) {
-                if (snapshot.hasError) {
-                  return EmptyState(
-                    icon: Icons.cloud_off,
-                    title: 'Deliveries unavailable',
-                    message: '${snapshot.error}',
-                  );
-                }
-                if (!snapshot.hasData) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                final orders = snapshot.data!
-                    .where((order) =>
-                        order.fulfillment == 'delivery' &&
-                        (order.isDispatched || order.isDelivered))
-                    .toList();
-                if (orders.isEmpty) {
-                  return const EmptyState(
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const StockLinkScreenTitle('Deliveries', icon: Icons.local_shipping_rounded),
+          bottom: const TabBar(tabs: [
+            Tab(text: 'Available'),
+            Tab(text: 'Assigned'),
+          ]),
+        ),
+        body: _uid == null
+            ? const Center(
+                child: Text('Sign in as a transporter to view deliveries.'),
+              )
+            : TabBarView(children: [
+                if (_available case final stream?)
+                  _deliveryList(stream, available: true)
+                else
+                  const EmptyState(
                     icon: Icons.local_shipping_outlined,
-                    title: 'No assigned deliveries',
-                    message:
-                        'Dispatched orders will appear here after assignment.',
-                  );
-                }
-                return ListView.builder(
-                  padding: const EdgeInsets.all(16),
-                  itemCount: orders.length,
-                  itemBuilder: (context, index) => _orderCard(orders[index]),
-                );
-              },
-            ),
+                    title: 'Approval required',
+                    message: 'Approved transporters can accept deliveries.',
+                  ),
+                _deliveryList(_orders!, available: false),
+              ]),
+      ),
     );
   }
 
-  Widget _orderCard(MarketOrder order) {
+  Widget _deliveryList(
+    Stream<List<MarketOrder>> stream, {
+    required bool available,
+  }) =>
+      StreamBuilder<List<MarketOrder>>(
+        key: ValueKey((_uid, available)),
+        stream: stream,
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return EmptyState(
+              icon: Icons.cloud_off,
+              title: 'Deliveries unavailable',
+              message: '${snapshot.error}',
+            );
+          }
+          if (!snapshot.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final orders = available
+              ? snapshot.data!
+              : snapshot.data!
+                  .where((order) =>
+                      order.fulfillment == 'delivery' &&
+                      (order.isDispatched || order.isDelivered))
+                  .toList();
+          if (!available) {
+            orders.sort((a, b) {
+              if (a.isDelivered != b.isDelivered) return a.isDelivered ? 1 : -1;
+              return (b.updatedAt ?? b.createdAt)
+                  .compareTo(a.updatedAt ?? a.createdAt);
+            });
+          }
+          if (orders.isEmpty) {
+            return EmptyState(
+              icon: Icons.local_shipping_outlined,
+              title: available
+                  ? 'No available deliveries'
+                  : 'No assigned deliveries',
+              message: available
+                  ? 'Confirmed orders from any city will appear here.'
+                  : 'Accepted and assigned deliveries will appear here.',
+            );
+          }
+          return ListView.builder(
+            padding: const EdgeInsets.all(16),
+            itemCount: orders.length,
+            itemBuilder: (context, index) =>
+                _orderCard(orders[index], available: available),
+          );
+        },
+      );
+
+  Widget _orderCard(MarketOrder order, {required bool available}) {
     final pickup = formatDeliveryAddress(order.pickupAddress, order.pickupCity);
+    final status = available ? 'Available' : order.trackingLabel;
     final shortId = order.id.length > 8 ? order.id.substring(0, 8) : order.id;
     return Card(
       child: Padding(
@@ -118,21 +167,59 @@ class _DeliveryRequestsScreenState extends State<DeliveryRequestsScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-                'Order #${shortId.toUpperCase()} • ${order.isDelivered ? 'Delivered' : 'Dispatched'}',
-                style: Theme.of(context).textTheme.titleMedium),
-            Text('Pickup: ${order.sellerName}'),
-            if (pickup.isNotEmpty) Text(pickup),
-            Text('Receiver: ${order.buyerName}'),
-            Text('Destination: ${order.deliveryAddress} ${order.deliveryCity}'
-                .trim()),
-            Text('Delivery fee: ${Formatters.money(order.deliveryCharge)}'),
-            if (order.isDispatched)
+            Wrap(
+              spacing: 10,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text('Order #${shortId.toUpperCase()}',
+                    style: Theme.of(context).textTheme.titleMedium),
+                Chip(
+                  avatar: Icon(order.isDelivered
+                      ? Icons.check_circle_outline
+                      : Icons.local_shipping_outlined),
+                  label: Text(status),
+                ),
+              ],
+            ),
+            const Divider(),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.storefront_outlined),
+              title: const Text('Pickup'),
+              subtitle: Text([
+                order.sellerName,
+                available ? order.pickupCity : pickup,
+              ].where((value) => value.isNotEmpty).join('\n')),
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.location_on_outlined),
+              title: const Text('Drop-off'),
+              subtitle: Text([
+                if (!available) order.buyerName,
+                available
+                    ? order.deliveryCity
+                    : formatDeliveryAddress(
+                        order.deliveryAddress, order.deliveryCity),
+              ].where((value) => value.isNotEmpty).join('\n')),
+            ),
+            const Divider(),
+            Text('Delivery fee ${Formatters.money(order.deliveryCharge)}',
+                style: Theme.of(context).textTheme.titleSmall),
+            const SizedBox(height: 12),
+            if (available)
+              FilledButton(
+                onPressed:
+                    _saving.contains(order.id) ? null : () => _claim(order),
+                child: const Text('Accept delivery'),
+              ),
+            if (!available)
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  if (order.buyerPhone.trim().isNotEmpty)
+                  if (order.isDispatched && order.buyerPhone.trim().isNotEmpty)
                     OutlinedButton.icon(
                       onPressed: () => _call(order.buyerPhone),
                       icon: const Icon(Icons.call),
@@ -148,15 +235,14 @@ class _DeliveryRequestsScreenState extends State<DeliveryRequestsScreen> {
                       ),
                     ),
                     icon: const Icon(Icons.map_outlined),
-                    label: const Text('Route map'),
+                    label: const Text('Delivery details'),
                   ),
-                  FilledButton(
-                    onPressed: _saving.contains(order.id)
-                        ? null
-                        : () => _complete(order),
-                    child: Text(_saving.contains(order.id)
-                        ? 'Saving…'
-                        : 'Mark delivered'),
+                  DeliveryProgressActions(
+                    key: ValueKey(order.id),
+                    order: order,
+                    isBuyer: false,
+                    isDriver: true,
+                    service: _service,
                   ),
                 ],
               ),

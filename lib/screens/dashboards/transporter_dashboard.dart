@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/stocklink_icon_tile.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -152,7 +153,7 @@ class _TransporterDashboardState extends State<TransporterDashboard> {
                         children: [
                           FilledButton.icon(
                             onPressed: () => _openDeliveries(context),
-                            icon: const Icon(Icons.local_shipping_outlined),
+                            icon: const StockLinkIconTile(icon: Icons.local_shipping_rounded, size: 26),
                             label: const Text('Manage deliveries'),
                           ),
                           OutlinedButton.icon(

@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import '../../widgets/stocklink_icon_tile.dart';
 
 import '../../theme/app_theme.dart';
 import '../../core/app_constants.dart';
@@ -41,8 +42,9 @@ class _AdminDashboardState extends State<AdminDashboard>
   String _statusFilter = 'All';
 
   final _auditService = AuditService();
-  late final _auditStream = _auditService.watchRecent();
-  late final _fleetStream = _fleetService.watchFleetVehicles();
+  late var _auditStream = _auditService.watchRecent();
+  late var _fleetStream = _fleetService.watchFleetVehicles();
+  bool _refreshingCloudAccess = false;
   String _auditQuery = '';
 
   static const Color _background = Color(0xFFF4F7FC);
@@ -55,22 +57,69 @@ class _AdminDashboardState extends State<AdminDashboard>
   void initState() {
     super.initState();
     _tabController = TabController(length: 5, vsync: this);
-    _ensureAdminRole();
   }
 
-  Future<void> _ensureAdminRole() async {
+  Future<void> _refreshCloudAccess({bool sendVerification = false}) async {
+    if (_refreshingCloudAccess) return;
+    setState(() => _refreshingCloudAccess = true);
     try {
-      final authUser = FirebaseAuth.instance.currentUser;
-      if (authUser != null) {
-        await FirebaseFirestore.instance.collection('users').doc(authUser.uid).set({
-          'role': 'admin',
-          'approvalStatus': 'approved',
-          'updatedAt': FieldValue.serverTimestamp(),
-        }, SetOptions(merge: true));
+      final auth = FirebaseAuth.instance;
+      await auth.currentUser?.reload();
+      final user = auth.currentUser;
+      if (user == null) throw StateError('Sign in with your administrator account.');
+      if (sendVerification && !user.emailVerified) {
+        await user.sendEmailVerification();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Verification email sent. Open the link, then retry access.'),
+          ));
+        }
+        return;
       }
-    } catch (e) {
-      debugPrint('Admin role check notice: $e');
+      await user.getIdToken(true);
+      if (mounted) {
+        setState(() {
+          _fleetStream = _fleetService.watchFleetVehicles();
+          _auditStream = _auditService.watchRecent();
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Unable to refresh cloud access: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _refreshingCloudAccess = false);
     }
+  }
+
+  Widget _cloudError(String title, Object? error) {
+    if (error is! FirebaseException || error.code != 'permission-denied') {
+      return _emptyState('$title: $error', Icons.cloud_off);
+    }
+    final user = FirebaseAuth.instance.currentUser;
+    final canVerify = user?.email == 'admin@stocklink.com' && !user!.emailVerified;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _emptyState(
+          '$title. Firestore requires trusted administrator access.',
+          Icons.cloud_off,
+        ),
+        if (canVerify)
+          TextButton(
+            onPressed: _refreshingCloudAccess
+                ? null
+                : () => _refreshCloudAccess(sendVerification: true),
+            child: const Text('Send admin verification email'),
+          ),
+        TextButton(
+          onPressed: _refreshingCloudAccess ? null : _refreshCloudAccess,
+          child: const Text('Retry cloud access'),
+        ),
+      ],
+    );
   }
 
   @override
@@ -475,21 +524,9 @@ class _AdminDashboardState extends State<AdminDashboard>
                         color: Colors.white,
                       ),
                     ),
-                  Container(
-                    height: 42,
-                    width: 42,
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: .14),
-                      borderRadius: BorderRadius.circular(13),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: .18),
-                      ),
-                    ),
-                    child: const Icon(
-                      Icons.storefront_rounded,
-                      color: Colors.white,
-                      size: 23,
-                    ),
+                  const StockLinkIconTile(
+                    icon: Icons.admin_panel_settings_rounded,
+                    size: 42,
                   ),
                   const SizedBox(width: 11),
                   const Expanded(
@@ -587,11 +624,11 @@ class _AdminDashboardState extends State<AdminDashboard>
 
   Widget _buildNavigation() {
     const tabs = [
-      Tab(icon: Icon(Icons.people_alt_rounded), text: 'Users'),
-      Tab(icon: Icon(Icons.assignment_return_rounded), text: 'Returns'),
-      Tab(icon: Icon(Icons.gavel_rounded), text: 'Demerits'),
-      Tab(icon: Icon(Icons.local_shipping_rounded), text: 'Fleet'),
-      Tab(icon: Icon(Icons.receipt_long_rounded), text: 'Audit Logs'),
+      Tab(icon: StockLinkIconTile(icon: Icons.people_alt_rounded, size: 27), text: 'Users'),
+      Tab(icon: StockLinkIconTile(icon: Icons.assignment_return_rounded, size: 27), text: 'Returns'),
+      Tab(icon: StockLinkIconTile(icon: Icons.star_rounded, accent: Icons.circle, size: 27), text: 'Demerits'),
+      Tab(icon: StockLinkIconTile(icon: Icons.directions_car_rounded, size: 27), text: 'Fleet'),
+      Tab(icon: StockLinkIconTile(icon: Icons.fact_check_rounded, size: 27), text: 'Audit Logs'),
     ];
 
     return Container(
@@ -826,6 +863,7 @@ class _AdminDashboardState extends State<AdminDashboard>
     final businessController = TextEditingController(text: user.businessName);
     final phoneController = TextEditingController(text: user.phone);
     final cityController = TextEditingController(text: user.city);
+    final addressController = TextEditingController(text: user.address);
 
     String selectedRole = AppConstants.roles.contains(user.role)
         ? user.role
@@ -857,6 +895,7 @@ class _AdminDashboardState extends State<AdminDashboard>
                   ),
                   _dialogField('Phone Number', phoneController, 'Phone'),
                   _dialogField('City', cityController, 'City'),
+                  _dialogField('Address', addressController, 'Address'),
                   const Text(
                     'Role',
                     style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
@@ -906,6 +945,10 @@ class _AdminDashboardState extends State<AdminDashboard>
                     phone: phoneController.text.trim(),
                     city: cityController.text.trim(),
                     role: selectedRole,
+                    updatedAddress: addressController.text.trim() != user.address ||
+                            cityController.text.trim() != user.city
+                        ? addressController.text.trim()
+                        : null,
                   );
 
                   await _logAdminAction(
@@ -2357,7 +2400,9 @@ class _AdminDashboardState extends State<AdminDashboard>
     return StreamBuilder<List<FleetVehicle>>(
       stream: _fleetStream,
       builder: (context, snapshot) {
-        if (snapshot.hasError) return _emptyState('Fleet unavailable: ${snapshot.error}', Icons.cloud_off);
+        if (snapshot.hasError) {
+          return _cloudError('Fleet unavailable', snapshot.error);
+        }
         if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
         final vehicles = snapshot.data ?? [];
         final totalVehicles = vehicles.length;
@@ -2686,10 +2731,7 @@ class _AdminDashboardState extends State<AdminDashboard>
               );
             }
             if (snapshot.hasError) {
-              return _emptyState(
-                'Audit logs unavailable: ${snapshot.error}',
-                Icons.cloud_off,
-              );
+              return _cloudError('Audit logs unavailable', snapshot.error);
             }
             if (!snapshot.hasData) {
               return const Center(child: CircularProgressIndicator());

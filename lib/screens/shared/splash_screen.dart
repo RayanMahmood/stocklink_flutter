@@ -2,8 +2,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../widgets/stocklink_icon_tile.dart';
 
-import '../../theme/app_theme.dart';
 
 class SplashScreen extends StatefulWidget {
   final VoidCallback onFinish;
@@ -335,28 +335,7 @@ class _SplashScreenState extends State<SplashScreen>
   // STOCKLINK LOGO
   // ==========================================
 
-  Widget _buildLogo() {
-    return Container(
-      width: 88,
-      height: 78,
-      decoration: BoxDecoration(
-        boxShadow: [
-          BoxShadow(
-            color: AppTheme.cyan.withValues(alpha: 0.35),
-            blurRadius: 25,
-            spreadRadius: 2,
-          ),
-        ],
-      ),
-      child: const Center(
-        child: Icon(
-          Icons.link_rounded,
-          size: 78,
-          color: Color(0xFF20D0E9),
-        ),
-      ),
-    );
-  }
+  Widget _buildLogo() => const StockLinkIconTile(size: 88, iconSize: 66);
 
   // ==========================================
   // STOCKLINK BRAND NAME

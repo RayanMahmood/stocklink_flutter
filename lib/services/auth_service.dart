@@ -239,6 +239,7 @@ class AuthService {
     required String phone,
     required String city,
     required String role,
+    String? updatedAddress,
   }) async {
     final docRef = _firestore.collection('users').doc(uid);
     await docRef.set({
@@ -247,6 +248,11 @@ class AuthService {
       'phone': phone.trim(),
       'city': city.trim(),
       'role': role.trim().toLowerCase(),
+      if (updatedAddress != null) ...{
+        'address': updatedAddress.trim(),
+        'latitude': 0.0,
+        'longitude': 0.0,
+      },
       'updatedAt': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
 
@@ -285,75 +291,17 @@ class AuthService {
     } catch (_) {}
   }
 
-  // Update Profile details & Company Logo by user (Display Name, Business Name, Phone, Company Logo).
-  Future<void> updateUserProfileByUser({
-    required String uid,
-    required String displayName,
-    required String businessName,
-    required String phone,
-    XFile? companyLogoImage,
-  }) async {
-    final updateData = <String, dynamic>{
-      'displayName': displayName.trim(),
-      'businessName': businessName.trim(),
-      'phone': phone.trim(),
-      'updatedAt': FieldValue.serverTimestamp(),
-    };
-
-    if (companyLogoImage != null) {
-      final logoUrl =
-          await uploadDocumentImage(companyLogoImage, uid, 'company_logo');
-      if (logoUrl.isNotEmpty) {
-        updateData['companyLogoUrl'] = logoUrl;
-      }
+  Future<void> updateProfilePhoto(String uid, XFile image) async {
+    if (_auth.currentUser?.uid != uid) {
+      throw StateError('Sign in to update your profile photo.');
     }
-
-    final docRef = _firestore.collection('users').doc(uid);
-    await docRef.set(updateData, SetOptions(merge: true));
-
-    try {
-      final profile = await loadProfile(uid);
-      if (profile != null) {
-        _cachedProfile = profile;
-        await LocalDbService().cacheUser(profile);
-      }
-    } catch (_) {}
-  }
-
-  // Update live user profile details including address, city, latitude, and longitude.
-  Future<void> updateUserProfile({
-    required String uid,
-    String? displayName,
-    String? businessName,
-    String? phone,
-    String? city,
-    String? address,
-    double? latitude,
-    double? longitude,
-  }) async {
-    final updateData = <String, dynamic>{
-      if (displayName != null && displayName.isNotEmpty) 'displayName': displayName.trim(),
-      if (businessName != null && businessName.isNotEmpty) 'businessName': businessName.trim(),
-      if (phone != null && phone.isNotEmpty) 'phone': phone.trim(),
-      if (city != null && city.isNotEmpty) 'city': city.trim(),
-      if (address != null && address.isNotEmpty) 'address': address.trim(),
-      if (latitude != null) 'latitude': latitude,
-      if (longitude != null) 'longitude': longitude,
+    final url = await uploadDocumentImage(image, uid, 'profile_photo');
+    if (url.isEmpty) throw StateError('The image upload failed.');
+    await _firestore.collection('users').doc(uid).update({
+      'profilePhotoUrl': url,
       'updatedAt': FieldValue.serverTimestamp(),
-    };
-
-    final docRef = _firestore.collection('users').doc(uid);
-    await docRef.set(updateData, SetOptions(merge: true));
-
-    try {
-      final profile = await loadProfile(uid);
-      if (profile != null) {
-        _cachedProfile = profile;
-        await LocalDbService().cacheUser(profile);
-      }
-    } catch (_) {}
+    });
   }
-
   // Delete/Revoke a user account record permanently by Admin.
   Future<void> deleteUserAccountByAdmin(String uid) async {
     await _firestore.collection('users').doc(uid).delete();

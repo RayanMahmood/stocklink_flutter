@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/stocklink_icon_tile.dart';
 import 'package:provider/provider.dart';
 
 import '../../providers/session_provider.dart';
@@ -80,7 +81,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
-        title: const Text('Reset Password'),
+        title: const StockLinkScreenTitle('Reset Password', icon: Icons.lock_outline_rounded),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios_rounded, color: AppTheme.navy, size: 20),
           onPressed: () {

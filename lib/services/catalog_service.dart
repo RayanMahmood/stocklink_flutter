@@ -40,6 +40,13 @@ class CatalogService {
         );
   }
 
+  Future<Product?> loadActiveProduct(String productId) async {
+    final snapshot = await _db.collection('products').doc(productId).get();
+    final data = snapshot.data();
+    if (data == null || data['isActive'] != true) return null;
+    return Product.fromMap(snapshot.id, data);
+  }
+
   // Watch products published by a specific seller (company or wholesaler).
   Stream<List<Product>> watchSellerProducts(String sellerId) {
     return _db

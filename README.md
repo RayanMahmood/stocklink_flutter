@@ -17,15 +17,17 @@ shopkeepers, transporters, and administrators.
 5. Install FlutterFire CLI and run `flutterfire configure`.
 6. Enable Email/Password in Firebase Authentication.
 7. Create a Cloud Firestore database and Firebase Storage bucket.
-8. Apply `firebase/firestore.rules` and `firebase/storage.rules`.
+8. Deploy the rules configured in `firebase.json` with `firebase deploy --only firestore:rules,storage`.
 9. Run `flutter run`.
 
 The `lib/firebase_options.dart` file is intentionally not included: it is generated for
 your own Firebase project by `flutterfire configure`.
 
 ## Important security notes
-- Do not let a client app choose its own administrator role. Create/assign admin privileges
-  using a trusted backend or Firebase Admin SDK.
+- Fleet and audit access requires a Firebase Auth `admin` custom claim, a trusted
+  `admins/{uid}` document, or the verified `admin@stocklink.com` account.
+  Grant privileges through Firebase Console or a trusted backend. The app profile's
+  administrator role controls navigation.
 - New businesses are created with `approvalStatus: pending`.
 - Never trust prices, totals, roles, stock quantities, or delivery charges supplied by a client.
   Production order creation and stock updates should be implemented in Cloud Functions using

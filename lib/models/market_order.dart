@@ -1,3 +1,5 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
 class MarketOrder {
   const MarketOrder({
     required this.id,
@@ -23,6 +25,9 @@ class MarketOrder {
     this.transporterId = '',
     this.transporterName = '',
     this.transporterCity = '',
+    this.deliveryStage = '',
+    this.deliveryMilestones = const {},
+    this.deliveryAttemptReason = '',
     this.assignedAt,
     this.updatedAt,
   });
@@ -50,7 +55,23 @@ class MarketOrder {
   final String transporterId;
   final String transporterName;
   final String transporterCity;
+  final String deliveryStage;
+  final Map<String, DateTime> deliveryMilestones;
+  final String deliveryAttemptReason;
   final DateTime? assignedAt;
+
+  static const deliveryStageLabels = {
+    'picked_up': 'Picked up',
+    'out_for_delivery': 'Out for delivery',
+    'delivery_attempted': 'Delivery attempted',
+    'delivered': 'Delivered',
+  };
+
+  String get trackingLabel =>
+      deliveryStageLabels[deliveryStage] ??
+      (isDispatched && fulfillment == 'delivery'
+          ? 'Awaiting pickup'
+          : status.replaceAll('_', ' '));
   final DateTime? updatedAt;
 
   bool get isPending => status == 'pending';
@@ -71,6 +92,17 @@ class MarketOrder {
         createdAt: (map['createdAt'] as dynamic)?.toDate() ?? DateTime.now(),
         updatedAt: (map['updatedAt'] as dynamic)?.toDate(),
         assignedAt: (map['assignedAt'] as dynamic)?.toDate(),
+        deliveryStage: map['deliveryStage'] as String? ?? '',
+        deliveryAttemptReason: map['deliveryAttemptReason'] as String? ?? '',
+        deliveryMilestones: {
+          for (final entry
+              in (map['deliveryMilestones'] as Map<String, dynamic>? ?? {})
+                  .entries)
+            if (entry.value is Timestamp)
+              entry.key: (entry.value as Timestamp).toDate()
+            else if (entry.value is DateTime)
+              entry.key: entry.value as DateTime,
+        },
         items: (map['items'] as List<dynamic>? ?? [])
             .whereType<Map<String, dynamic>>()
             .toList(),
@@ -120,6 +152,11 @@ class MarketOrder {
         'transporterId': transporterId,
         'transporterName': transporterName,
         'transporterCity': transporterCity,
+        if (deliveryStage.isNotEmpty) 'deliveryStage': deliveryStage,
+        if (deliveryAttemptReason.isNotEmpty)
+          'deliveryAttemptReason': deliveryAttemptReason,
+        if (deliveryMilestones.isNotEmpty)
+          'deliveryMilestones': deliveryMilestones,
         'assignedAt': assignedAt,
         'createdAt': createdAt,
         'updatedAt': updatedAt,

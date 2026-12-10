@@ -1,5 +1,6 @@
 
 import 'package:flutter/material.dart';
+import '../../widgets/stocklink_icon_tile.dart';
 import 'package:provider/provider.dart';
 
 import '../../theme/app_theme.dart';
@@ -411,41 +412,13 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget _buildBranding() {
     return Column(
       children: [
-        // LOGO
-        Container(
-          width: 76,
-          height: 76,
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [
-                Color(0xFF19A7A1),
-                Color(0xFF246BFD),
-                Color(0xFF1744A0),
-              ],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-            borderRadius: BorderRadius.circular(23),
-            boxShadow: [
-              BoxShadow(
-                color: AppTheme.blue.withValues(alpha: 0.18),
-                blurRadius: 16,
-                offset: const Offset(0, 7),
-              ),
-            ],
-          ),
-          child: const Icon(
-            Icons.link_rounded,
-            color: Colors.white,
-            size: 55,
-          ),
-        ),
-
+        const StockLinkIconTile(size: 76, iconSize: 57),
         const SizedBox(height: 9),
-
-        // APP NAME
-        const Text(
-          'StockLink',
+        const Text.rich(
+          TextSpan(children: [
+            TextSpan(text: 'Stock'),
+            TextSpan(text: 'Link', style: TextStyle(color: AppTheme.teal)),
+          ]),
           style: TextStyle(
             fontSize: 29,
             fontWeight: FontWeight.w900,
@@ -453,7 +426,6 @@ class _LoginScreenState extends State<LoginScreen> {
             letterSpacing: -1.2,
           ),
         ),
-
         const SizedBox(height: 1),
 
         // WELCOME TEXT

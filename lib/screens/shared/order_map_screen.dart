@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/stocklink_icon_tile.dart';
 import 'package:flutter/services.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:latlong2/latlong.dart';
@@ -11,6 +12,7 @@ import '../../models/models.dart';
 import '../../providers/session_provider.dart';
 import '../../services/order_service.dart';
 import '../../widgets/delivery_destination_map.dart';
+import '../../widgets/delivery_progress_actions.dart';
 import 'conduct_reports_screen.dart';
 
 class OrderMapScreen extends StatefulWidget {
@@ -81,7 +83,7 @@ class _OrderMapScreenState extends State<OrderMapScreen> {
     final order = widget.order;
     return Scaffold(
       appBar: AppBar(
-        title: Text(order == null ? 'Delivery maps' : 'Delivery location'),
+        title: StockLinkScreenTitle(order == null ? 'Delivery maps' : 'Delivery location', icon: Icons.map_rounded),
         leading:
             widget.onBack == null ? null : BackButton(onPressed: widget.onBack),
       ),
@@ -113,6 +115,7 @@ class _OrderMapScreenState extends State<OrderMapScreen> {
                         driverUid: current.transporterId == profile.uid
                             ? profile.uid
                             : null,
+                        isBuyer: current.buyerId == profile.uid,
                         canReportFraud: current.buyerId == profile.uid &&
                             current.sellerId.isNotEmpty,
                         service: _service,
@@ -169,12 +172,14 @@ class _DeliveryDetails extends StatefulWidget {
     super.key,
     required this.order,
     required this.driverUid,
+    required this.isBuyer,
     required this.canReportFraud,
     required this.service,
   });
 
   final MarketOrder order;
   final String? driverUid;
+  final bool isBuyer;
   final bool canReportFraud;
   final OrderService service;
 
@@ -184,7 +189,6 @@ class _DeliveryDetails extends StatefulWidget {
 
 class _DeliveryDetailsState extends State<_DeliveryDetails> {
   late Future<LatLng?> _location = _resolveDestination();
-  bool _saving = false;
 
   MarketOrder get _order => widget.order;
 
@@ -233,36 +237,6 @@ class _DeliveryDetailsState extends State<_DeliveryDetails> {
     if (mounted) _message('Could not open the phone dialer.');
   }
 
-  Future<void> _completeDelivery() async {
-    final uid = widget.driverUid;
-    if (_saving || uid == null) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: const Text('Confirm delivery'),
-        content: const Text('Has the receiver accepted this delivery?'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.of(dialog).pop(false),
-              child: const Text('Cancel')),
-          FilledButton(
-              onPressed: () => Navigator.of(dialog).pop(true),
-              child: const Text('Mark delivered')),
-        ],
-      ),
-    );
-    if (!mounted || confirmed != true || _saving) return;
-    setState(() => _saving = true);
-    try {
-      await widget.service.completeTransporterDelivery(_order.id, uid);
-      if (mounted) _message('Delivery marked as completed.');
-    } catch (error) {
-      if (mounted) _message('Could not complete this delivery: $error');
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
   void _message(String message) {
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(message)));
@@ -297,9 +271,57 @@ class _DeliveryDetailsState extends State<_DeliveryDetails> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Text('Order ${_orderReference(_order.id)}',
-            style: Theme.of(context).textTheme.titleLarge),
-        Text(_order.status.replaceAll('_', ' ').toUpperCase()),
+        Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text('Order #${_orderReference(_order.id)}',
+                style: Theme.of(context).textTheme.titleLarge),
+            Chip(
+              avatar: Icon(_order.isDelivered
+                  ? Icons.check_circle_outline
+                  : Icons.local_shipping_outlined),
+              label: Text(_order.trackingLabel),
+            ),
+          ],
+        ),
+        Card(
+          child: Column(
+            children: [
+              if (widget.driverUid != null && pickup.isNotEmpty)
+                ListTile(
+                  leading: const Icon(Icons.storefront_outlined),
+                  title: const Text('Pickup'),
+                  subtitle: SelectableText(pickup),
+                ),
+              ListTile(
+                leading: const Icon(Icons.location_on_outlined),
+                title: const Text('Drop-off'),
+                subtitle:
+                    SelectableText(address.isEmpty ? 'Unavailable' : address),
+              ),
+              if (_order.deliveryStage == 'delivery_attempted')
+                ListTile(
+                  leading: const Icon(Icons.info_outline),
+                  title: const Text('Attempt unsuccessful'),
+                  subtitle: Text(_order.deliveryAttemptReason),
+                ),
+              if (_order.buyerName.isNotEmpty)
+                ListTile(
+                  leading: const Icon(Icons.person_outline),
+                  title: const Text('Receiver'),
+                  subtitle: Text(_order.buyerName),
+                ),
+              if (_order.transporterName.isNotEmpty)
+                ListTile(
+                  leading: const Icon(Icons.local_shipping_outlined),
+                  title: const Text('Transporter'),
+                  subtitle: Text(_order.transporterName),
+                ),
+            ],
+          ),
+        ),
         const SizedBox(height: 12),
         FutureBuilder<LatLng?>(
           future: _location,
@@ -339,18 +361,6 @@ class _DeliveryDetailsState extends State<_DeliveryDetails> {
           },
         ),
         const SizedBox(height: 16),
-        if (widget.driverUid != null && pickup.isNotEmpty) ...[
-          Text('Pickup address', style: Theme.of(context).textTheme.titleMedium),
-          SelectableText(pickup),
-          const SizedBox(height: 12),
-        ],
-        Text('Delivery address',
-            style: Theme.of(context).textTheme.titleMedium),
-        SelectableText(address.isEmpty ? 'Unavailable' : address),
-        if (_order.buyerName.isNotEmpty) Text('Receiver: ${_order.buyerName}'),
-        if (_order.transporterName.isNotEmpty)
-          Text('Transporter: ${_order.transporterName}'),
-        const SizedBox(height: 12),
         Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -382,12 +392,12 @@ class _DeliveryDetailsState extends State<_DeliveryDetails> {
                 icon: const Icon(Icons.call_outlined),
                 label: const Text('Call receiver'),
               ),
-            if (widget.driverUid != null && _order.isDispatched)
-              FilledButton.icon(
-                onPressed: _saving ? null : _completeDelivery,
-                icon: const Icon(Icons.check_circle_outline),
-                label: Text(_saving ? 'Saving…' : 'Mark delivered'),
-              ),
+            DeliveryProgressActions(
+              order: _order,
+              isBuyer: widget.isBuyer,
+              isDriver: widget.driverUid != null,
+              service: widget.service,
+            ),
             if (widget.canReportFraud)
               OutlinedButton.icon(
                 onPressed: () => showConductReportDialog(

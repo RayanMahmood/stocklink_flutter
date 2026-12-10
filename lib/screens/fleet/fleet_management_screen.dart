@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/stocklink_icon_tile.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -83,10 +84,7 @@ class _FleetManagementScreenState extends State<FleetManagementScreen>
     return Scaffold(
       backgroundColor: const Color(0xFFF4F6F9),
       appBar: AppBar(
-        title: const Text(
-          'Fleet Control & Live Logistics',
-          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
-        ),
+        title: const StockLinkScreenTitle('Fleet Control & Live Logistics', icon: Icons.directions_car_rounded, textColor: Colors.white),
         backgroundColor: AppTheme.navy,
         foregroundColor: Colors.white,
         actions: [

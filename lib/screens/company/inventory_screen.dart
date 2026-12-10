@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/stocklink_icon_tile.dart';
 import '../../widgets/responsive_layout.dart';
 import 'package:provider/provider.dart';
 
@@ -205,7 +206,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Inventory Control'),
+        title: const StockLinkScreenTitle('Inventory Control', icon: Icons.warehouse_rounded),
         leading: widget.onBack != null
             ? IconButton(
                 icon: const Icon(Icons.arrow_back_rounded),

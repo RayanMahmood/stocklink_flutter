@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/stocklink_icon_tile.dart';
 import '../../widgets/responsive_layout.dart';
 import '../../models/category_model.dart';
 import '../../models/models.dart';
@@ -338,7 +339,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(_getCatalogTitle()),
+        title: StockLinkScreenTitle(_getCatalogTitle(), icon: Icons.grid_view_rounded),
         leading: widget.onBack != null
             ? IconButton(
                 icon: const Icon(Icons.arrow_back_rounded),

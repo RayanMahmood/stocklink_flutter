@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'stocklink_icon_tile.dart';
+
 class EmptyState extends StatelessWidget {
   const EmptyState(
       {super.key,
@@ -17,9 +19,10 @@ class EmptyState extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(28),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Icon(icon, size: 58, color: Colors.blueGrey.shade300),
+            _RaisedIcon(icon: icon),
             const SizedBox(height: 16),
             Text(title,
+                textAlign: TextAlign.center,
                 style: Theme.of(context)
                     .textTheme
                     .titleLarge
@@ -32,4 +35,44 @@ class EmptyState extends StatelessWidget {
           ]),
         ),
       );
+}
+
+class _RaisedIcon extends StatelessWidget {
+  const _RaisedIcon({required this.icon});
+
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final badge = ExcludeSemantics(
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Transform.rotate(
+            angle: -0.16,
+            child: Container(
+              width: 57,
+              height: 57,
+              decoration: BoxDecoration(
+                color: colors.primaryContainer,
+                borderRadius: BorderRadius.circular(18),
+              ),
+            ),
+          ),
+          StockLinkIconTile(icon: icon, size: 57),
+        ],
+      ),
+    );
+    if (MediaQuery.disableAnimationsOf(context)) return badge;
+
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0.88, end: 1),
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeOutCubic,
+      child: badge,
+      builder: (context, scale, child) =>
+          Transform.scale(scale: scale, child: child),
+    );
+  }
 }

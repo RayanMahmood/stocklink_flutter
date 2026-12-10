@@ -1,17 +1,18 @@
+import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 
 class AppTheme {
   // Brand Color Tokens
-  static const Color navy = Color(0xFF0F172A);
-  static const Color blue = Color(0xFF2563EB);
+  static const Color navy = Color(0xFF122238);
+  static const Color blue = Color(0xFF2056C4);
   static const Color blueDark = Color(0xFF1D4ED8);
   static const Color teal = Color(0xFF0D9488);
   static const Color cyan = Color(0xFF0EA5E9);
-  static const Color background = Color(0xFFF8FAFC);
+  static const Color background = Color(0xFFF4F7FB);
   static const Color surface = Color(0xFFFFFFFF);
   static const Color surfaceElevated = Color(0xFFF1F5F9);
   static const Color border = Color(0xFFE2E8F0);
-  static const Color textMuted = Color(0xFF64748B);
+  static const Color textMuted = Color(0xFF526279);
   static const Color success = Color(0xFF10B981);
   static const Color warning = Color(0xFFF59E0B);
   static const Color error = Color(0xFFEF4444);
@@ -110,12 +111,98 @@ class AppTheme {
     return ThemeData(
       useMaterial3: true,
       scaffoldBackgroundColor: background,
+      pageTransitionsTheme: PageTransitionsTheme(
+        builders: {
+          for (final platform in TargetPlatform.values)
+            platform: switch (platform) {
+              TargetPlatform.iOS ||
+              TargetPlatform.macOS =>
+                const CupertinoPageTransitionsBuilder(),
+              _ => const _DepthPageTransitionsBuilder(),
+            },
+        },
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: surface,
+        surfaceTintColor: Colors.transparent,
+        shadowColor: Color(0x55122238),
+        elevation: 12,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+        ),
+        clipBehavior: Clip.antiAlias,
+      ),
       primaryColor: blue,
+      visualDensity: VisualDensity.standard,
       colorScheme: ColorScheme.fromSeed(
         seedColor: blue,
         primary: blue,
+        secondary: teal,
         surface: surface,
+        onSurface: navy,
         error: error,
+      ),
+      textTheme: const TextTheme(
+        headlineMedium:
+            TextStyle(fontWeight: FontWeight.w800, letterSpacing: -0.7),
+        titleLarge:
+            TextStyle(fontWeight: FontWeight.w800, letterSpacing: -0.35),
+        titleMedium: TextStyle(fontWeight: FontWeight.w700),
+        labelLarge: TextStyle(fontWeight: FontWeight.w700),
+      ).apply(bodyColor: navy, displayColor: navy),
+      cardTheme: CardThemeData(
+        color: surface,
+        elevation: 2,
+        shadowColor: const Color(0x38254779),
+        surfaceTintColor: Colors.transparent,
+        margin: const EdgeInsets.symmetric(vertical: 6),
+        shape: RoundedRectangleBorder(
+          side: const BorderSide(color: border),
+          borderRadius: BorderRadius.circular(18),
+        ),
+      ),
+      inputDecorationTheme: const InputDecorationTheme().copyWith(
+        filled: true,
+        fillColor: surface,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: border),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: border),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: blue, width: 2),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(48, 48),
+          shadowColor: const Color(0x66254779),
+          elevation: 2,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+        ),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: surface,
+        surfaceTintColor: Colors.transparent,
+        shadowColor: const Color(0x66122238),
+        elevation: 12,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: navy,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+      navigationBarTheme: const NavigationBarThemeData(
+        height: 68,
+        backgroundColor: surface,
+        indicatorColor: Color(0xFFDCE8FF),
+        elevation: 0,
       ),
       appBarTheme: const AppBarTheme(
         backgroundColor: surface,
@@ -134,8 +221,9 @@ class AppTheme {
         style: ElevatedButton.styleFrom(
           backgroundColor: blue,
           foregroundColor: Colors.white,
-          minimumSize: const Size.fromHeight(52),
-          elevation: 0,
+          minimumSize: const Size(48, 52),
+          shadowColor: const Color(0x66254779),
+          elevation: 2,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
           ),
@@ -149,7 +237,7 @@ class AppTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: navy,
-          minimumSize: const Size.fromHeight(50),
+          minimumSize: const Size(48, 48),
           side: const BorderSide(color: border, width: 1.5),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
@@ -160,6 +248,42 @@ class AppTheme {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _DepthPageTransitionsBuilder extends PageTransitionsBuilder {
+  const _DepthPageTransitionsBuilder();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    if (MediaQuery.disableAnimationsOf(context)) return child;
+
+    final entrance = animation.drive(CurveTween(curve: Curves.easeOutCubic));
+    return AnimatedBuilder(
+      animation: entrance,
+      child: child,
+      builder: (context, child) {
+        final progress = entrance.value;
+        final depth = 1 - progress;
+        return Opacity(
+          opacity: progress,
+          child: Transform(
+            alignment: Alignment.center,
+            transform: Matrix4.identity()
+              ..setEntry(3, 2, 0.001)
+              ..translateByDouble(0, 14 * depth, 0, 1)
+              ..rotateX(-0.035 * depth),
+            child: child,
+          ),
+        );
+      },
     );
   }
 }

@@ -27,6 +27,7 @@ class AppUser {
     this.tradeLicenseUrl = '',
     this.taxDocUrl = '',
     this.companyLogoUrl = '',
+    this.profilePhotoUrl = '',
   });
 
   final String uid;
@@ -58,6 +59,7 @@ class AppUser {
   final String tradeLicenseUrl;
   final String taxDocUrl;
   final String companyLogoUrl;
+  final String profilePhotoUrl;
 
   bool get isApproved => role == 'admin' || approvalStatus == 'approved';
   bool get isBanned => approvalStatus == 'banned';
@@ -101,6 +103,7 @@ class AppUser {
         tradeLicenseUrl: map['tradeLicenseUrl'] as String? ?? '',
         taxDocUrl: map['taxDocUrl'] as String? ?? '',
         companyLogoUrl: map['companyLogoUrl'] as String? ?? '',
+        profilePhotoUrl: map['profilePhotoUrl'] as String? ?? '',
       );
 
   Map<String, dynamic> toMap() => {
@@ -130,5 +133,6 @@ class AppUser {
         'tradeLicenseUrl': tradeLicenseUrl,
         'taxDocUrl': taxDocUrl,
         'companyLogoUrl': companyLogoUrl,
+        'profilePhotoUrl': profilePhotoUrl,
       };
 }

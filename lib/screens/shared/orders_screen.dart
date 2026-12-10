@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../widgets/stocklink_icon_tile.dart';
+
+import '../../widgets/order_ratings.dart';
 import '../../models/conduct_report.dart';
 import 'conduct_reports_screen.dart';
 import 'package:provider/provider.dart';
@@ -7,6 +10,8 @@ import '../../theme/app_theme.dart';
 import '../../core/formatters.dart';
 import '../../models/app_user.dart';
 import '../../models/market_order.dart';
+import '../../providers/cart_provider.dart';
+import '../../services/catalog_service.dart';
 import '../../providers/session_provider.dart';
 import '../../services/order_service.dart';
 import '../../widgets/empty_state.dart';
@@ -18,6 +23,8 @@ class OrdersScreen extends StatefulWidget {
   final VoidCallback? onTrack;
   final VoidCallback? onProfile;
   final int initialTab;
+  final bool purchasesOnly;
+  final MarketOrder? initialOrder;
 
   const OrdersScreen({
     super.key,
@@ -26,6 +33,8 @@ class OrdersScreen extends StatefulWidget {
     this.onTrack,
     this.onProfile,
     this.initialTab = 0,
+    this.purchasesOnly = false,
+    this.initialOrder,
   });
 
   @override
@@ -47,6 +56,16 @@ class _OrdersScreenState extends State<OrdersScreen>
   void initState() {
     super.initState();
     _tabController = TabController(length: 3, initialIndex: widget.initialTab, vsync: this);
+    final initialOrder = widget.initialOrder;
+    if (initialOrder != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final uid = context.read<SessionProvider>().profile?.uid;
+        if (uid == initialOrder.buyerId || uid == initialOrder.sellerId) {
+          _showOrderDetails(context, initialOrder, uid == initialOrder.sellerId && !widget.purchasesOnly);
+        }
+      });
+    }
   }
 
   @override
@@ -503,15 +522,7 @@ class _OrdersScreenState extends State<OrdersScreen>
       );
       var message = 'Order status updated to $newStatus.';
       if (newStatus == 'confirmed' && order.fulfillment == 'delivery') {
-        message = 'Order confirmed. Assign a transporter from the order details.';
-        try {
-          final assigned = await _orderService.autoAssignTransporter(order);
-          if (assigned != null) {
-            message = 'Order confirmed and dispatched to ${assigned.displayName}.';
-          }
-        } catch (_) {
-          // Confirmation is already persisted. Manual assignment can be retried.
-        }
+        message = 'Order confirmed and available for transporters to accept.';
       }
       if (context.mounted && sheetRoute?.isCurrent == true) Navigator.of(context).pop();
       if (messenger.mounted) {
@@ -849,7 +860,7 @@ class _OrdersScreenState extends State<OrdersScreen>
                           },
                           icon: const Icon(Icons.map_outlined,
                               size: 18, color: AppTheme.blue),
-                          label: const Text('View Order Location on Map'),
+                          label: const Text('Delivery tracking and map'),
                           style: OutlinedButton.styleFrom(
                             foregroundColor: AppTheme.blue,
                             side: const BorderSide(color: AppTheme.blue),
@@ -941,6 +952,65 @@ class _OrdersScreenState extends State<OrdersScreen>
     );
   }
 
+  Future<void> _buyAgain(BuildContext sheet, MarketOrder order) async {
+    final session = context.read<SessionProvider>();
+    final cart = context.read<CartProvider>();
+    final messenger = ScaffoldMessenger.of(context);
+    if (_actionBusy || session.profile?.uid != order.buyerId) return;
+    final catalog = CatalogService();
+    setState(() => _actionBusy = true);
+    try {
+      final items = await Future.wait(order.items.map((item) async {
+        final id = item['productId'];
+        final quantity = item['quantity'];
+        if (id is! String || id.isEmpty || id.contains('/') ||
+            quantity is! int || quantity < 1) return null;
+        final product = await catalog.loadActiveProduct(id);
+        if (product == null || product.sellerId != order.sellerId ||
+            !product.isAvailable) return null;
+        return (product: product, quantity: quantity);
+      }));
+      if (!mounted || !sheet.mounted || session.profile?.uid != order.buyerId) return;
+      var added = 0;
+      var adjusted = 0;
+      for (final item in items) {
+        if (item == null) continue;
+        final product = item.product;
+        final minimum = product.minimumQuantity.clamp(1, 1 << 31);
+        final alreadyInCart = cart.items
+            .where((line) => line.product.id == product.id)
+            .fold<int>(0, (sum, line) => sum + line.quantity);
+        if (product.stock < minimum || alreadyInCart >= product.stock) continue;
+        final newQuantity = (alreadyInCart + item.quantity).clamp(minimum, product.stock);
+        cart.add(product, quantity: item.quantity);
+        added++;
+        if (newQuantity - alreadyInCart != item.quantity) adjusted++;
+      }
+      if (added == 0) {
+        messenger.showSnackBar(const SnackBar(
+          content: Text('No items could be added. Check stock or your current cart.'),
+        ));
+        return;
+      }
+      final skipped = items.length - added;
+      Navigator.of(sheet).pop();
+      Navigator.of(context).pushNamed('/cart');
+      messenger.showSnackBar(SnackBar(
+        content: Text('Added $added items at current prices.'
+            '${adjusted > 0 ? ' $adjusted quantities adjusted.' : ''}'
+            '${skipped > 0 ? ' $skipped items skipped.' : ''}'),
+      ));
+    } catch (_) {
+      if (mounted) {
+        messenger.showSnackBar(const SnackBar(
+          content: Text('Could not check current prices and stock. Try again.'),
+        ));
+      }
+    } finally {
+      if (mounted) setState(() => _actionBusy = false);
+    }
+  }
+
   Widget _buildActionButtons(
       BuildContext context, MarketOrder order, bool isSeller) {
     final profile = context.read<SessionProvider>().profile;
@@ -952,6 +1022,14 @@ class _OrdersScreenState extends State<OrdersScreen>
         (order.isDispatched || order.isDelivered);
     return Column(
       children: [
+        if (ownsOrder && order.isDelivered)
+          OutlinedButton.icon(
+            onPressed: () => _buyAgain(context, order),
+            icon: const Icon(Icons.replay),
+            label: const Text('Buy again'),
+          ),
+        if (profile != null && order.isDelivered)
+          OrderRatingActions(order: order, uid: profile.uid),
         if (ownsOrder && order.sellerId.isNotEmpty)
           OutlinedButton.icon(
             onPressed: () => showConductReportDialog(
@@ -1026,7 +1104,7 @@ class _OrdersScreenState extends State<OrdersScreen>
           ],
         ],
 
-        if (order.isDispatched && isSeller) ...[
+        if (order.isDispatched && isSeller && order.fulfillment != 'delivery') ...[
           SizedBox(
             width: double.infinity,
             child: ElevatedButton.icon(
@@ -1068,7 +1146,8 @@ class _OrdersScreenState extends State<OrdersScreen>
       );
     }
 
-    final isSeller = profile.role == 'company' || profile.role == 'wholesaler';
+    final isSeller = !widget.purchasesOnly &&
+        (profile.role == 'company' || profile.role == 'wholesaler');
 
     return Scaffold(
       backgroundColor: const Color(0xFFF5F7FC),
@@ -1077,14 +1156,7 @@ class _OrdersScreenState extends State<OrdersScreen>
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         centerTitle: true,
-        title: const Text(
-          'Orders',
-          style: TextStyle(
-            color: AppTheme.navy,
-            fontSize: 19,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
+        title: const StockLinkScreenTitle('Orders', icon: Icons.assignment_rounded),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_rounded, color: AppTheme.navy),
           onPressed: () {
@@ -1257,7 +1329,9 @@ class _OrdersScreenState extends State<OrdersScreen>
           const Divider(height: 1, color: Color(0xFFE8EDF5)),
           Expanded(
             child: StreamBuilder<List<MarketOrder>>(
-              stream: _orderService.watchOrdersForUser(profile),
+              stream: widget.purchasesOnly
+                  ? _orderService.watchPurchaseOrders(profile.uid)
+                  : _orderService.watchOrdersForUser(profile),
               builder: (context, snapshot) {
                 if (snapshot.hasError) {
                   return EmptyState(
@@ -1417,7 +1491,9 @@ class _OrdersScreenState extends State<OrdersScreen>
           badgeBackground = const Color(0xFFD6F7E3);
           badgeForeground = const Color(0xFF168044);
         } else if (order.isDispatched || status == 'shipped') {
-          statusLabel = 'Shipped';
+          statusLabel = order.fulfillment == 'delivery'
+              ? order.trackingLabel
+              : 'Shipped';
           badgeBackground = const Color(0xFFD6F7E3);
           badgeForeground = const Color(0xFF168044);
         } else if (order.isCancelled) {

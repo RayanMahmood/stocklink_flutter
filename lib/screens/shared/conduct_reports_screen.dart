@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/stocklink_icon_tile.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/formatters.dart';
@@ -129,7 +130,7 @@ class _DemeritAccountScreenState extends State<DemeritAccountScreen> {
       initialIndex: widget.showSubmitted ? 2 : 0,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Demerits and reports'),
+          title: const StockLinkScreenTitle('Demerits and reports', icon: Icons.star_rounded),
           bottom: const TabBar(
             isScrollable: true,
             tabAlignment: TabAlignment.start,
@@ -338,7 +339,7 @@ class _ConductReviewScreenState extends State<ConductReviewScreen> {
     length: 2,
     child: Scaffold(
       appBar: AppBar(
-        title: const Text('Investigation queue'),
+        title: const StockLinkScreenTitle('Investigation queue', icon: Icons.fact_check_rounded),
         bottom: const TabBar(tabs: [Tab(text: 'Reports'), Tab(text: 'Appeals')]),
       ),
       body: TabBarView(

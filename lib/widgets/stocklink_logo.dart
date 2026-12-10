@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
+import 'stocklink_icon_tile.dart';
 
 class StockLinkLogo extends StatelessWidget {
   final double size;
@@ -27,25 +28,8 @@ class StockLinkLogo extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          width: effectiveSize,
-          height: effectiveSize,
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [AppTheme.blue, AppTheme.blueDark],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-            borderRadius: BorderRadius.circular(effectiveSize * 0.32),
-            border: Border.all(color: const Color(0x332563EB), width: 1.5),
-          ),
-          child: Center(
-            child: Text(
-              '📦',
-              style: TextStyle(fontSize: effectiveIconSize),
-            ),
-          ),
-        ),
+        StockLinkIconTile(
+            size: effectiveSize, iconSize: effectiveIconSize * 1.35),
         if (showText) ...[
           const SizedBox(height: 12),
           Text(

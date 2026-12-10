@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/stocklink_icon_tile.dart';
 import 'package:provider/provider.dart';
 
 import '../../theme/app_theme.dart';
@@ -21,10 +22,9 @@ class ApprovalPendingScreen extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(
+        title: StockLinkScreenTitle(
           isRejected ? 'Registration rejected' : 'Approval pending',
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
+          icon: isRejected ? Icons.gpp_bad_rounded : Icons.verified_user_rounded,
         ),
         leading: onBackToLogin != null
             ? IconButton(

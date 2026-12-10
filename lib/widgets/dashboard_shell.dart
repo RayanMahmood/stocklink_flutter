@@ -6,6 +6,8 @@ import '../theme/app_theme.dart';
 import '../models/models.dart';
 import '../providers/session_provider.dart';
 import 'demerit_status_card.dart';
+import 'isometric_parcel.dart';
+import 'stocklink_icon_tile.dart';
 
 class DashboardShell extends StatelessWidget {
   final UserRole role;
@@ -94,19 +96,19 @@ class DashboardShell extends StatelessWidget {
     if (role == UserRole.company) {
       return const [
         BottomNavigationBarItem(
-          icon: Icon(Icons.storefront_rounded),
+          icon: StockLinkIconTile(icon: Icons.storefront_rounded, size: 28),
           label: 'Home',
         ),
         BottomNavigationBarItem(
-          icon: Icon(Icons.grid_view_rounded),
+          icon: StockLinkIconTile(icon: Icons.grid_view_rounded, size: 28),
           label: 'Catalog',
         ),
         BottomNavigationBarItem(
-          icon: Icon(Icons.receipt_long_rounded),
+          icon: StockLinkIconTile(icon: Icons.receipt_long_rounded, size: 28),
           label: 'Orders',
         ),
         BottomNavigationBarItem(
-          icon: Icon(Icons.person_rounded),
+          icon: StockLinkIconTile(icon: Icons.person_rounded, size: 28),
           label: 'Profile',
         ),
       ];
@@ -115,19 +117,19 @@ class DashboardShell extends StatelessWidget {
     if (role == UserRole.transporter) {
       return const [
         BottomNavigationBarItem(
-          icon: Icon(Icons.local_shipping_rounded),
+          icon: StockLinkIconTile(icon: Icons.local_shipping_rounded, size: 28),
           label: 'Jobs',
         ),
         BottomNavigationBarItem(
-          icon: Icon(Icons.map_rounded),
+          icon: StockLinkIconTile(icon: Icons.map_rounded, size: 28),
           label: 'Route Map',
         ),
         BottomNavigationBarItem(
-          icon: Icon(Icons.receipt_long_rounded),
+          icon: StockLinkIconTile(icon: Icons.receipt_long_rounded, size: 28),
           label: 'Orders',
         ),
         BottomNavigationBarItem(
-          icon: Icon(Icons.person_rounded),
+          icon: StockLinkIconTile(icon: Icons.person_rounded, size: 28),
           label: 'Profile',
         ),
       ];
@@ -135,19 +137,19 @@ class DashboardShell extends StatelessWidget {
 
     return const [
       BottomNavigationBarItem(
-        icon: Icon(Icons.storefront_rounded),
+        icon: StockLinkIconTile(icon: Icons.storefront_rounded, size: 28),
         label: 'Home',
       ),
       BottomNavigationBarItem(
-        icon: Icon(Icons.grid_view_rounded),
+        icon: StockLinkIconTile(icon: Icons.grid_view_rounded, size: 28),
         label: 'Catalog',
       ),
       BottomNavigationBarItem(
-        icon: Icon(Icons.receipt_long_rounded),
+        icon: StockLinkIconTile(icon: Icons.receipt_long_rounded, size: 28),
         label: 'Orders',
       ),
       BottomNavigationBarItem(
-        icon: Icon(Icons.person_rounded),
+        icon: StockLinkIconTile(icon: Icons.person_rounded, size: 28),
         label: 'Profile',
       ),
     ];
@@ -210,8 +212,8 @@ class DashboardShell extends StatelessWidget {
                   if (role == UserRole.company) ...[
                     // COMPANY DRAWER ITEMS
                     ListTile(
-                      leading: const Icon(Icons.post_add_rounded,
-                          color: AppTheme.blue),
+                      leading: const StockLinkIconTile(
+                          icon: Icons.post_add_rounded, size: 36),
                       title: const Text('Publish New Product',
                           style: TextStyle(
                               fontWeight: FontWeight.w700,
@@ -225,8 +227,8 @@ class DashboardShell extends StatelessWidget {
                       },
                     ),
                     ListTile(
-                      leading: const Icon(Icons.warehouse_rounded,
-                          color: AppTheme.purple),
+                      leading: const StockLinkIconTile(
+                          icon: Icons.warehouse_rounded, size: 36),
                       title: const Text('Inventory & Stock Control',
                           style: TextStyle(
                               fontWeight: FontWeight.w700,
@@ -239,8 +241,8 @@ class DashboardShell extends StatelessWidget {
                       },
                     ),
                     ListTile(
-                      leading: const Icon(Icons.receipt_long_rounded,
-                          color: AppTheme.blue),
+                      leading: const StockLinkIconTile(
+                          icon: Icons.receipt_long_rounded, size: 36),
                       title: const Text('Wholesale Sales History',
                           style: TextStyle(
                               fontWeight: FontWeight.w700,
@@ -253,8 +255,8 @@ class DashboardShell extends StatelessWidget {
                       },
                     ),
                     ListTile(
-                      leading: const Icon(Icons.person_rounded,
-                          color: AppTheme.navy),
+                      leading: const StockLinkIconTile(
+                          icon: Icons.person_rounded, size: 36),
                       title: const Text('Company Profile & Settings',
                           style: TextStyle(
                               fontWeight: FontWeight.w700,
@@ -267,8 +269,8 @@ class DashboardShell extends StatelessWidget {
                   ] else if (role == UserRole.wholesaler) ...[
                     // WHOLESALER DRAWER ITEMS
                     ListTile(
-                      leading: const Icon(Icons.shopping_bag_rounded,
-                          color: AppTheme.teal),
+                      leading: const StockLinkIconTile(
+                          icon: Icons.shopping_bag_rounded, size: 36),
                       title: const Text('Buy from Companies (Bulk)',
                           style: TextStyle(
                               fontWeight: FontWeight.w700,
@@ -281,8 +283,8 @@ class DashboardShell extends StatelessWidget {
                       },
                     ),
                     ListTile(
-                      leading: const Icon(Icons.post_add_rounded,
-                          color: AppTheme.blue),
+                      leading: const StockLinkIconTile(
+                          icon: Icons.post_add_rounded, size: 36),
                       title: const Text('Publish Product for Retailers',
                           style: TextStyle(
                               fontWeight: FontWeight.w700,
@@ -295,8 +297,8 @@ class DashboardShell extends StatelessWidget {
                       },
                     ),
                     ListTile(
-                      leading: const Icon(Icons.warehouse_rounded,
-                          color: AppTheme.purple),
+                      leading: const StockLinkIconTile(
+                          icon: Icons.warehouse_rounded, size: 36),
                       title: const Text('Warehouse Inventory Stock',
                           style: TextStyle(
                               fontWeight: FontWeight.w700,
@@ -307,8 +309,8 @@ class DashboardShell extends StatelessWidget {
                       },
                     ),
                     ListTile(
-                      leading: const Icon(Icons.bar_chart_rounded,
-                          color: AppTheme.blue),
+                      leading: const StockLinkIconTile(
+                          icon: Icons.bar_chart_rounded, size: 36),
                       title: const Text('Compare Manufacturer Prices',
                           style: TextStyle(
                               fontWeight: FontWeight.w700,
@@ -319,8 +321,8 @@ class DashboardShell extends StatelessWidget {
                       },
                     ),
                     ListTile(
-                      leading: const Icon(Icons.receipt_long_rounded,
-                          color: AppTheme.purple),
+                      leading: const StockLinkIconTile(
+                          icon: Icons.receipt_long_rounded, size: 36),
                       title: const Text('Purchase & Sales History',
                           style: TextStyle(
                               fontWeight: FontWeight.w700,
@@ -331,8 +333,8 @@ class DashboardShell extends StatelessWidget {
                       },
                     ),
                     ListTile(
-                      leading: const Icon(Icons.person_rounded,
-                          color: AppTheme.navy),
+                      leading: const StockLinkIconTile(
+                          icon: Icons.person_rounded, size: 36),
                       title: const Text('Store / Warehouse Profile & Settings',
                           style: TextStyle(
                               fontWeight: FontWeight.w700,
@@ -345,8 +347,8 @@ class DashboardShell extends StatelessWidget {
                   ] else if (role == UserRole.shopkeeper) ...[
                     // SHOPKEEPER DRAWER ITEMS
                     ListTile(
-                      leading: const Icon(Icons.grid_view_rounded,
-                          color: AppTheme.blue),
+                      leading: const StockLinkIconTile(
+                          icon: Icons.grid_view_rounded, size: 36),
                       title: const Text('Browse Wholesalers Catalog',
                           style: TextStyle(
                               fontWeight: FontWeight.w700,
@@ -359,8 +361,8 @@ class DashboardShell extends StatelessWidget {
                       },
                     ),
                     ListTile(
-                      leading: const Icon(Icons.bar_chart_rounded,
-                          color: AppTheme.teal),
+                      leading: const StockLinkIconTile(
+                          icon: Icons.bar_chart_rounded, size: 36),
                       title: const Text('Compare Wholesaler Prices',
                           style: TextStyle(
                               fontWeight: FontWeight.w700,
@@ -371,8 +373,8 @@ class DashboardShell extends StatelessWidget {
                       },
                     ),
                     ListTile(
-                      leading:
-                          const Icon(Icons.map_rounded, color: AppTheme.purple),
+                      leading: const StockLinkIconTile(
+                          icon: Icons.map_rounded, size: 36),
                       title: const Text('Track Active Deliveries',
                           style: TextStyle(
                               fontWeight: FontWeight.w700,
@@ -383,8 +385,8 @@ class DashboardShell extends StatelessWidget {
                       },
                     ),
                     ListTile(
-                      leading: const Icon(Icons.receipt_long_rounded,
-                          color: AppTheme.blue),
+                      leading: const StockLinkIconTile(
+                          icon: Icons.receipt_long_rounded, size: 36),
                       title: const Text('My Purchase History',
                           style: TextStyle(
                               fontWeight: FontWeight.w700,
@@ -395,8 +397,8 @@ class DashboardShell extends StatelessWidget {
                       },
                     ),
                     ListTile(
-                      leading: const Icon(Icons.person_rounded,
-                          color: AppTheme.navy),
+                      leading: const StockLinkIconTile(
+                          icon: Icons.person_rounded, size: 36),
                       title: const Text('Shop Profile & Settings',
                           style: TextStyle(
                               fontWeight: FontWeight.w700,
@@ -409,8 +411,8 @@ class DashboardShell extends StatelessWidget {
                   ] else if (role == UserRole.transporter) ...[
                     // TRANSPORTER DRAWER ITEMS
                     ListTile(
-                      leading:
-                          const Icon(Icons.map_rounded, color: AppTheme.blue),
+                      leading: const StockLinkIconTile(
+                          icon: Icons.map_rounded, size: 36),
                       title: const Text('GPS Route & Active Cargo Map',
                           style: TextStyle(
                               fontWeight: FontWeight.w700,
@@ -421,8 +423,8 @@ class DashboardShell extends StatelessWidget {
                       },
                     ),
                     ListTile(
-                      leading: const Icon(Icons.receipt_long_rounded,
-                          color: AppTheme.purple),
+                      leading: const StockLinkIconTile(
+                          icon: Icons.receipt_long_rounded, size: 36),
                       title: const Text('Completed Deliveries History',
                           style: TextStyle(
                               fontWeight: FontWeight.w700,
@@ -433,8 +435,8 @@ class DashboardShell extends StatelessWidget {
                       },
                     ),
                     ListTile(
-                      leading: const Icon(Icons.person_rounded,
-                          color: AppTheme.navy),
+                      leading: const StockLinkIconTile(
+                          icon: Icons.person_rounded, size: 36),
                       title: const Text('Driver Profile & Vehicle Settings',
                           style: TextStyle(
                               fontWeight: FontWeight.w700,
@@ -452,7 +454,8 @@ class DashboardShell extends StatelessWidget {
 
             if (onNavigate != null)
               ListTile(
-                leading: const Icon(Icons.notifications_outlined),
+                leading: const StockLinkIconTile(
+                    icon: Icons.notifications_outlined, size: 36),
                 title: const Text('Notifications'),
                 onTap: () {
                   Navigator.pop(context);
@@ -461,7 +464,8 @@ class DashboardShell extends StatelessWidget {
               ),
             if (role != UserRole.admin)
               ListTile(
-                leading: const Icon(Icons.shield_outlined),
+                leading: const StockLinkIconTile(
+                    icon: Icons.shield_outlined, size: 36),
                 title: const Text('Demerits and reports'),
                 onTap: () {
                   Navigator.pop(context);
@@ -471,7 +475,8 @@ class DashboardShell extends StatelessWidget {
 
             // Logout Drawer Button
             ListTile(
-              leading: const Icon(Icons.logout_rounded, color: AppTheme.error),
+              leading:
+                  const StockLinkIconTile(icon: Icons.logout_rounded, size: 36),
               title: const Text('Logout',
                   style: TextStyle(
                       fontWeight: FontWeight.w800, color: AppTheme.error)),
@@ -498,110 +503,120 @@ class DashboardShell extends StatelessWidget {
       body: SafeArea(
         child: NestedScrollView(
           headerSliverBuilder: (context, _) => [
-            // Modern Header Gradient Banner with Menu Icon & Logout Action
             SliverToBoxAdapter(
-                child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              child: Container(
-                padding: const EdgeInsets.all(20),
-                decoration: AppTheme.headerGradientDecoration(
-                  colors: headerGradient ??
-                      [
-                        AppTheme.blue,
-                        AppTheme.cyan,
-                      ],
-                  borderRadius: 24,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+                child: Row(
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        // Menu Drawer Button & Role Tag Badge
-                        Expanded(
-                          child: Row(
-                            children: [
-                              Builder(
-                                builder: (context) {
-                                  return InkWell(
-                                    onTap: () =>
-                                        Scaffold.of(context).openDrawer(),
-                                    child: Container(
-                                      padding: const EdgeInsets.all(8),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0x40FFFFFF),
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                      child: const Icon(Icons.menu_rounded,
-                                          color: Colors.white, size: 20),
-                                    ),
-                                  );
-                                },
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      role.shortTag,
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 10.5,
-                                        fontWeight: FontWeight.w800,
-                                        letterSpacing: 0.8,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      userName,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-
-                        IconButton(
-                          tooltip: 'Logout',
-                          onPressed: () => _confirmLogout(context),
-                          icon: const Icon(Icons.logout_rounded,
-                              color: Colors.white),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    Text(
-                      title,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 22,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: -0.5,
+                    Builder(
+                      builder: (context) => IconButton(
+                        tooltip: 'Open menu',
+                        onPressed: () => Scaffold.of(context).openDrawer(),
+                        icon: const Icon(Icons.menu_rounded),
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      subtitle,
-                      style: const TextStyle(
-                        color: Color(0xE6FFFFFF),
-                        fontSize: 13,
-                      ),
+                    const StockLinkIconTile(size: 29, iconSize: 22),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text('StockLink',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleLarge),
                     ),
+                    if (onNavigate != null)
+                      IconButton(
+                        tooltip: 'Notifications',
+                        onPressed: () => onNavigate!('/notifications'),
+                        icon: const StockLinkIconTile(
+                            icon: Icons.notifications_rounded,
+                            accent: Icons.circle,
+                            size: 32),
+                      ),
+                    if (onLogout != null)
+                      IconButton(
+                        tooltip: 'Sign out',
+                        onPressed: () => _confirmLogout(context),
+                        icon: const StockLinkIconTile(
+                            icon: Icons.logout_rounded, size: 30),
+                      ),
                   ],
                 ),
               ),
-            )),
+            ),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(22),
+                  decoration: AppTheme.headerGradientDecoration(
+                    colors: [
+                      AppTheme.navy,
+                      headerGradient?.firstOrNull ?? AppTheme.blue
+                    ],
+                  ),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) => Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 5,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  StockLinkIconTile(
+                                    size: 31,
+                                    icon: switch (role) {
+                                      UserRole.company => Icons.factory_rounded,
+                                      UserRole.wholesaler =>
+                                        Icons.warehouse_rounded,
+                                      UserRole.shopkeeper =>
+                                        Icons.storefront_rounded,
+                                      UserRole.transporter =>
+                                        Icons.local_shipping_rounded,
+                                      UserRole.admin =>
+                                        Icons.admin_panel_settings_rounded,
+                                    },
+                                  ),
+                                  Text(role.shortTag,
+                                      style: const TextStyle(
+                                          color: Colors.white70,
+                                          fontWeight: FontWeight.w700,
+                                          letterSpacing: 0.8)),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Text(title,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .headlineMedium
+                                      ?.copyWith(color: Colors.white)),
+                              if (subtitle.isNotEmpty && subtitle != title) ...[
+                                const SizedBox(height: 4),
+                                Text(subtitle,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodyLarge
+                                        ?.copyWith(color: Colors.white)),
+                              ],
+                            ],
+                          ),
+                        ),
+                        if (constraints.maxWidth >= 260 &&
+                            MediaQuery.textScalerOf(context).scale(16) <=
+                                22) ...[
+                          const SizedBox(width: 12),
+                          const IsometricParcel(),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
 
             // Stat Cards Row
             if (stats.isNotEmpty) ...[
@@ -636,19 +651,13 @@ class DashboardShell extends StatelessWidget {
           color: AppTheme.surface,
           border: Border(top: BorderSide(color: AppTheme.border, width: 1)),
         ),
-        child: BottomNavigationBar(
-          currentIndex: selectedNavIndex,
-          onTap: onNavTap,
-          selectedItemColor: AppTheme.blue,
-          unselectedItemColor: AppTheme.textMuted,
-          backgroundColor: AppTheme.surface,
-          elevation: 0,
-          type: BottomNavigationBarType.fixed,
-          selectedLabelStyle:
-              const TextStyle(fontWeight: FontWeight.w700, fontSize: 11),
-          unselectedLabelStyle:
-              const TextStyle(fontWeight: FontWeight.w600, fontSize: 11),
-          items: _getBottomNavItems(),
+        child: NavigationBar(
+          selectedIndex: selectedNavIndex,
+          onDestinationSelected: onNavTap,
+          destinations: [
+            for (final item in _getBottomNavItems())
+              NavigationDestination(icon: item.icon, label: item.label ?? ''),
+          ],
         ),
       ),
     );

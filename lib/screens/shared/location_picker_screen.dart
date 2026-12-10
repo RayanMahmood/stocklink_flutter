@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import '../../widgets/stocklink_icon_tile.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:geolocator/geolocator.dart';
@@ -308,10 +309,7 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text(
-          'Select Location on Map',
-          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
-        ),
+        title: const StockLinkScreenTitle('Select Location on Map', icon: Icons.map_rounded, textColor: Colors.white),
         backgroundColor: AppTheme.navy,
         foregroundColor: Colors.white,
         actions: [

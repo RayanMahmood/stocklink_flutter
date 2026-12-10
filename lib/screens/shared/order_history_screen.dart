@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/stocklink_icon_tile.dart';
 import '../../theme/app_theme.dart';
 import '../../models/models.dart';
 
@@ -243,8 +244,7 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(screenTitle,
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+        title: StockLinkScreenTitle(screenTitle, icon: Icons.receipt_long_rounded),
         leading: widget.onBack != null
             ? IconButton(
                 icon: const Icon(Icons.arrow_back_rounded),

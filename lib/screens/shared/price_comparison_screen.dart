@@ -1,5 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import '../../widgets/stocklink_icon_tile.dart';
 import 'package:provider/provider.dart';
 
 import '../../theme/app_theme.dart';
@@ -29,7 +30,7 @@ class _PriceComparisonScreenState extends State<PriceComparisonScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Wholesale Price Intelligence'),
+        title: const StockLinkScreenTitle('Price Comparison', icon: Icons.sell_rounded),
         leading: widget.onBack != null
             ? IconButton(
                 icon: const Icon(Icons.arrow_back_rounded),

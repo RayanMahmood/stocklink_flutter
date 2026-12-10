@@ -1,5 +1,6 @@
 
 import 'package:flutter/material.dart';
+import '../../widgets/stocklink_icon_tile.dart';
 import 'package:provider/provider.dart';
 
 import '../../theme/app_theme.dart';
@@ -967,14 +968,7 @@ class _CartScreenState extends State<CartScreen> {
         backgroundColor: Colors.white,
         elevation: 0,
         centerTitle: true,
-        title: Text(
-          'My Cart (${cart.count})',
-          style: const TextStyle(
-            fontSize: 17,
-            fontWeight: FontWeight.w900,
-            color: AppTheme.navy,
-          ),
-        ),
+        title: StockLinkScreenTitle('My Cart (${cart.count})', icon: Icons.shopping_cart_rounded),
         leading: IconButton(
           icon: const Icon(
             Icons.arrow_back_ios_rounded,

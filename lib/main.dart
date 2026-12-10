@@ -30,13 +30,14 @@ import 'screens/shared/order_map_screen.dart';
 import 'screens/shared/notifications_screen.dart';
 import 'screens/transporter/delivery_requests_screen.dart';
 import 'screens/shared/orders_screen.dart';
-import 'screens/shared/edit_profile_screen.dart';
+import 'screens/shared/profile_screen.dart';
 import 'screens/shared/splash_screen.dart';
 import 'screens/company/inventory_screen.dart';
 import 'screens/company/publish_product_screen.dart';
 import 'core/app_constants.dart';
 import 'services/auth_service.dart';
 import 'services/cloudinary_service.dart';
+import 'services/notification_service.dart';
 import 'services/session_storage_service.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
@@ -74,6 +75,14 @@ class _StockLinkAppState extends State<StockLinkApp> {
   final _navigatorKey = GlobalKey<NavigatorState>();
   UserRole _activeRole = UserRole.shopkeeper;
   bool _signingOut = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      NotificationService.instance.initialize(navKey: _navigatorKey);
+    });
+  }
 
   String get _dashboardRoute => '/${_activeRole.name}-dashboard';
 
@@ -135,6 +144,9 @@ class _StockLinkAppState extends State<StockLinkApp> {
           _ => UserRole.shopkeeper,
         };
 
+        NotificationService.instance.syncFcmToken(profile.uid);
+        NotificationService.instance.startOrderNotificationsListener(profile);
+
         _onLoginSuccess(role);
         return;
       }
@@ -150,6 +162,7 @@ class _StockLinkAppState extends State<StockLinkApp> {
     final cart = context.read<CartProvider>();
     final messenger = ScaffoldMessenger.of(context);
     try {
+      NotificationService.instance.stopOrderNotificationsListener();
       await session.signOut();
       if (!mounted) return;
       cart.clear();
@@ -210,6 +223,8 @@ class _StockLinkAppState extends State<StockLinkApp> {
       case '/shopkeeper-dashboard':
         return ShopkeeperDashboard(
           onNavigate: (route) => _navigateTo(route),
+          onSelectProduct: (product) =>
+              _navigateTo('/product-detail', product: product),
           onLogout: () => _handleLogout(context),
         );
 
@@ -248,14 +263,7 @@ class _StockLinkAppState extends State<StockLinkApp> {
 
       case '/profile':
       case '/edit-profile':
-        final profile = context.watch<SessionProvider>().profile;
-        return EditProfileScreen(
-          userRole: _activeRole,
-          userName: profile?.businessName.isNotEmpty == true
-              ? profile!.businessName
-              : profile?.displayName ?? '',
-          onBack: goBack,
-        );
+        return ProfileScreen(onBack: goBack);
 
       case '/notifications':
         return NotificationsScreen(
@@ -349,6 +357,8 @@ class _StockLinkAppState extends State<StockLinkApp> {
       child: MaterialApp(
         title: 'StockLink B2B',
         debugShowCheckedModeBanner: false,
+
+
         theme: AppTheme.themeData,
         navigatorKey: _navigatorKey,
         onGenerateRoute: _createRoute,

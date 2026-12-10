@@ -1,5 +1,6 @@
 
 import 'package:flutter/material.dart';
+import '../../widgets/stocklink_icon_tile.dart';
 import '../shared/conduct_reports_screen.dart';
 import '../../widgets/responsive_layout.dart';
 import 'package:provider/provider.dart';
@@ -962,7 +963,7 @@ class _CompanyDashboardState extends State<CompanyDashboard> {
         height: 46,
         child: OutlinedButton.icon(
           onPressed: onTap,
-          icon: Icon(icon, color: color, size: 19),
+          icon: StockLinkIconTile(icon: icon, size: 26),
           label: Text(
             title,
             style: TextStyle(
@@ -989,7 +990,7 @@ class _CompanyDashboardState extends State<CompanyDashboard> {
       height: 46,
       child: ElevatedButton.icon(
         onPressed: onTap,
-        icon: Icon(icon, size: 19),
+        icon: StockLinkIconTile(icon: icon, size: 26),
         label: Text(
           title,
           style: const TextStyle(

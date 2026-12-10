@@ -26,12 +26,20 @@ service cloud.firestore {
 
     function isAdmin() {
       return signedIn() && (
-        request.auth.token.admin == true
+        request.auth.token.get('admin', false) == true
         || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
-        || (exists(/databases/$(database)/documents/users/$(request.auth.uid))
-            && getUserData().role == 'admin')
-        || request.auth.token.email == 'admin@stocklink.com'
+        || (request.auth.token.get('email', '') == 'admin@stocklink.com'
+            && request.auth.token.get('email_verified', false) == true)
       );
+    }
+
+    function canAssignDeliveryDriver(transporterId, order) {
+      let driver = get(/databases/$(database)/documents/users/$(transporterId)).data;
+      let seller = getUserData();
+      let city = driver.get('city', '').trim().lower();
+      return driver.role == 'transporter' && driver.approvalStatus == 'approved'
+        && city != ''
+        && city in [order.deliveryCity.trim().lower(), seller.get('city', '').trim().lower()];
     }
 
     function isTransporterApproved(transporterId, deliveryCity) {
@@ -45,12 +53,45 @@ service cloud.firestore {
     // =======================================================
     // 1. USERS COLLECTION
     // =======================================================
+    function validNewUser(data, uid) {
+      return data.uid == uid
+        && ((data.role == 'shopkeeper' && data.approvalStatus == 'approved')
+          || (data.role in ['transporter', 'wholesaler', 'company']
+            && data.approvalStatus == 'pending'));
+    }
+
+    function validProfilePhoto(url) {
+      return url is string && url.size() <= 2048 && url.matches('https://.+');
+    }
+
     match /users/{uid} {
-      allow read, create, update: if signedIn();
+      allow read: if signedIn();
+      allow create: if isAdmin() || (isSelf(uid)
+        && validNewUser(request.resource.data, uid)
+        && request.resource.data.get('demeritPoints', 0) == 0
+        && (request.resource.data.get('profilePhotoUrl', '') == ''
+          || validProfilePhoto(request.resource.data.profilePhotoUrl)));
+      allow update: if isAdmin() || (isSelf(uid)
+        && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['profilePhotoUrl', 'updatedAt'])
+        && validProfilePhoto(request.resource.data.profilePhotoUrl)
+        && request.resource.data.updatedAt == request.time);
+
       allow delete: if isAdmin();
     }
 
     // =======================================================
+    // Private push registration for the signed-in account.
+    match /notification_tokens/{uid} {
+      allow create, update: if isSelf(uid)
+        && request.resource.data.keys().hasOnly(['fcmToken', 'lastTokenSync'])
+        && request.resource.data.fcmToken is string
+        && request.resource.data.fcmToken.size() > 0
+        && request.resource.data.fcmToken.size() <= 4096
+        && request.resource.data.lastTokenSync == request.time;
+      allow delete: if isSelf(uid);
+    }
+
     // DEMERIT PENALTY AUDIT LOGS
     // =======================================================
     match /demerit_logs/{logId} {
@@ -128,6 +169,68 @@ service cloud.firestore {
     // =======================================================
     // 5. ORDERS COLLECTION
     // =======================================================
+    function validDeliveryClaim(before, after) {
+      let driver = getUserData();
+      return driver.role == 'transporter'
+        && driver.approvalStatus == 'approved'
+        && before.fulfillment == 'delivery'
+        && before.status == 'confirmed'
+        && before.get('transporterId', null) in ['', null]
+        && after.status == 'dispatched'
+        && after.transporterId == request.auth.uid
+        && after.transporterName is string
+        && after.transporterName == driver.get('displayName', '')
+        && after.transporterCity is string
+        && after.transporterCity == driver.get('city', '')
+        && after.pickupCity is string && after.pickupCity.size() <= 120
+        && after.pickupAddress is string && after.pickupAddress.size() <= 500
+        && after.pickupCity == before.get('pickupCity', after.pickupCity)
+        && after.pickupAddress == before.get('pickupAddress', after.pickupAddress)
+        && after.assignedAt == request.time && after.updatedAt == request.time
+        && after.diff(before).affectedKeys().hasOnly([
+          'status', 'transporterId', 'transporterName', 'transporterCity',
+          'pickupCity', 'pickupAddress', 'assignedAt', 'updatedAt'
+        ]);
+    }
+
+    function validDeliveryStage(orderId, before, after) {
+      let previous = before.get('deliveryStage', '');
+      let stage = after.deliveryStage;
+      let milestones = after.deliveryMilestones;
+      return before.get('transporterId', '') == request.auth.uid
+        && before.fulfillment == 'delivery' && before.status == 'dispatched'
+        && after.updatedAt == request.time
+        && milestones.diff(before.get('deliveryMilestones', {})).affectedKeys().hasOnly([stage])
+        && milestones[stage] == request.time
+        && after.diff(before).affectedKeys().hasOnly([
+          'status', 'updatedAt', 'deliveryStage', 'deliveryMilestones', 'deliveryAttemptReason'
+        ])
+        && (stage == 'delivery_attempted'
+          ? after.deliveryAttemptReason in ['Receiver unavailable', 'Address could not be reached', 'Receiver declined', 'Other']
+          : after.get('deliveryAttemptReason', '') == before.get('deliveryAttemptReason', ''))
+        && (
+          (after.status == 'dispatched' && (
+            (previous == '' && stage == 'picked_up')
+            || (previous in ['picked_up', 'delivery_attempted'] && stage == 'out_for_delivery')
+            || (previous == 'out_for_delivery' && stage == 'delivery_attempted')
+          ))
+          || (previous == 'out_for_delivery' && stage == 'delivered'
+            && after.status == 'delivered'
+            && getAfter(/databases/$(database)/documents/orders/$(orderId)/handover/receipt).data.createdAt == request.time)
+        );
+    }
+
+    function validHandoverReceipt(orderId, before, data) {
+      let after = getAfter(/databases/$(database)/documents/orders/$(orderId)).data;
+      let code = get(/databases/$(database)/documents/orders/$(orderId)/handover/code).data;
+      return before.transporterId == request.auth.uid && before.status == 'dispatched'
+        && before.get('deliveryStage', '') == 'out_for_delivery'
+        && before.fulfillment == 'delivery'
+        && after.status == 'delivered' && after.get('deliveryStage', '') == 'delivered'
+        && data.keys().hasOnly(['pin', 'createdAt'])
+        && data.createdAt == request.time && data.pin == code.pin;
+    }
+
     match /orders/{orderId} {
       allow read: if signedIn();
 
@@ -136,7 +239,10 @@ service cloud.firestore {
           && request.resource.data.status == 'pending'
           && request.resource.data.subtotal > 0
           && request.resource.data.total == request.resource.data.subtotal + request.resource.data.deliveryCharge
-          && request.resource.data.transporterId == '')
+          && request.resource.data.transporterId == ''
+          && !request.resource.data.keys().hasAny([
+            'deliveryStage', 'deliveryMilestones', 'deliveryAttemptReason'
+          ]))
         || isAdmin()
       );
 
@@ -148,21 +254,57 @@ service cloud.firestore {
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']))
           ||
           (resource.data.sellerId == request.auth.uid
+            && request.resource.data.sellerId == resource.data.sellerId
+            && request.resource.data.get('fulfillment', 'pickup') == resource.data.get('fulfillment', 'pickup')
+            && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+              'deliveryStage', 'deliveryMilestones', 'deliveryAttemptReason'
+            ])
+            && (resource.data.get('fulfillment', 'pickup') != 'delivery'
+              || request.resource.data.status == resource.data.status
+              || (resource.data.status in ['pending', 'confirmed']
+                && request.resource.data.status != 'delivered'))
+            && (resource.data.get('transporterId', '') == request.resource.data.get('transporterId', '')
+              || (resource.data.status == 'confirmed'
+                && resource.data.fulfillment == 'delivery'
+                && resource.data.get('transporterId', '') in ['', null]
+                && request.resource.data.status == 'dispatched'
+                && canAssignDeliveryDriver(request.resource.data.transporterId,
+                  resource.data)))
             && request.resource.data.buyerId == resource.data.buyerId
             && request.resource.data.items == resource.data.items
             && request.resource.data.subtotal == resource.data.subtotal
             && request.resource.data.total == resource.data.total)
           ||
-          (resource.data.transporterId == request.auth.uid
-            && request.resource.data.buyerId == resource.data.buyerId
-            && request.resource.data.sellerId == resource.data.sellerId
-            && request.resource.data.items == resource.data.items
-            && request.resource.data.subtotal == resource.data.subtotal
-            && request.resource.data.total == resource.data.total)
+          validDeliveryClaim(resource.data, request.resource.data)
+          ||
+          validDeliveryStage(orderId, resource.data, request.resource.data)
         )
       );
 
       allow delete: if isAdmin();
+
+      // The active buyer reads the code. The transporter can only submit it.
+      match /handover/{record} {
+        function deliveryOrder() {
+          return get(/databases/$(database)/documents/orders/$(orderId)).data;
+        }
+
+        function isActiveBuyer() {
+          let order = deliveryOrder();
+          return order.buyerId == request.auth.uid && order.fulfillment == 'delivery'
+            && order.status == 'dispatched' && order.get('transporterId', '') != '';
+        }
+
+        allow get: if signedIn() && record == 'code' && isActiveBuyer();
+        allow create: if signedIn() && (
+          (record == 'code' && isActiveBuyer()
+            && request.resource.data.keys().hasOnly(['pin'])
+            && request.resource.data.pin is string
+            && request.resource.data.pin.matches('^[0-9]{8}$'))
+          || (record == 'receipt'
+            && validHandoverReceipt(orderId, deliveryOrder(), request.resource.data))
+        );
+      }
 
       match /delivery_quotes/{quoteId} {
         allow read: if signedIn();
@@ -180,15 +322,45 @@ service cloud.firestore {
       }
     }
 
+    // Immutable ratings keyed by order ID and recipient slot.
+    function validOrderRating(ratingId, data) {
+      let order = get(/databases/$(database)/documents/orders/$(data.orderId)).data;
+      return data.keys().hasOnly([
+          'orderId', 'kind', 'reviewerId', 'recipientId', 'stars', 'createdAt'
+        ])
+        && data.orderId is string && data.orderId.size() > 0
+        && data.orderId.size() <= 150
+        && ratingId == data.orderId + '_' + data.kind
+        && data.reviewerId == request.auth.uid
+        && data.recipientId is string && data.recipientId.size() > 0
+        && data.recipientId != data.reviewerId
+        && data.stars is int && data.stars >= 1 && data.stars <= 5
+        && data.createdAt == request.time && order.status == 'delivered'
+        && (
+          (data.kind == 'seller' && order.buyerId == data.reviewerId
+            && order.sellerId == data.recipientId)
+          || (data.kind == 'transporter' && order.buyerId == data.reviewerId
+            && order.fulfillment == 'delivery' && order.transporterId == data.recipientId)
+          || (data.kind == 'buyer' && order.sellerId == data.reviewerId
+            && order.buyerId == data.recipientId)
+        );
+    }
+
+    function canReadOrderRating(data) {
+      return isAdmin() || data.recipientId == request.auth.uid
+        || data.reviewerId == request.auth.uid;
+    }
+
+    match /order_ratings/{ratingId} {
+      allow get: if signedIn() && (resource == null || canReadOrderRating(resource.data));
+      allow list: if signedIn() && canReadOrderRating(resource.data);
+      allow create: if signedIn() && validOrderRating(ratingId, request.resource.data);
+    }
+
     // SYSTEM AUDIT LOGS
     // Fleet records contain internal vehicle, driver and servicing data.
     function canManageFleetAndAudit() {
-      return signedIn() && (
-        request.auth.token.get('admin', false) == true
-        || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
-        || (request.auth.token.get('email', '') == 'admin@stocklink.com'
-            && request.auth.token.get('email_verified', false) == true)
-      );
+      return isAdmin();
     }
 
     function validAuditEntry(data) {
@@ -224,7 +396,7 @@ service cloud.firestore {
         && data.speedKmH is number && data.speedKmH >= 0 && data.speedKmH <= 350
         && data.fuelLevelPercent is int && data.fuelLevelPercent >= 0 && data.fuelLevelPercent <= 100
         && data.activeOrderId is string && data.activeOrderId.size() <= 150
-        && (data.lastMaintenanceDate == null || data.lastMaintenanceDate is string)
+        && (data.get('lastMaintenanceDate', null) == null || data.lastMaintenanceDate is string)
         && data.lastUpdated is string && data.lastUpdated.size() <= 40;
     }
 

@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../models/app_user.dart';
 import '../services/auth_service.dart';
+import '../services/notification_service.dart';
 
 class SessionProvider extends ChangeNotifier {
   final AuthService _auth = AuthService();
@@ -37,6 +38,10 @@ class SessionProvider extends ChangeNotifier {
               (updatedProfile) {
                 profile = updatedProfile;
                 loading = false;
+                if (updatedProfile != null) {
+                  NotificationService.instance.syncFcmToken(updatedProfile.uid);
+                  NotificationService.instance.startOrderNotificationsListener(updatedProfile);
+                }
                 notifyListeners();
               },
               onError: (e) {
@@ -200,45 +205,13 @@ class SessionProvider extends ChangeNotifier {
     }
   }
 
-  // Update live user profile details including saved map location.
-  Future<void> updateProfile({
-    String? displayName,
-    String? businessName,
-    String? phone,
-    String? city,
-    String? address,
-    double? latitude,
-    double? longitude,
-  }) async {
-    if (firebaseUser == null) return;
-    loading = true;
-    notifyListeners();
-
-    try {
-      await _auth.updateUserProfile(
-        uid: firebaseUser!.uid,
-        displayName: displayName,
-        businessName: businessName,
-        phone: phone,
-        city: city,
-        address: address,
-        latitude: latitude,
-        longitude: longitude,
-      );
-      profile = await _auth.loadProfile(firebaseUser!.uid);
-    } catch (e) {
-      error = e.toString();
-      rethrow;
-    } finally {
-      loading = false;
-      notifyListeners();
-    }
-  }
-
+  Future<void> updateProfilePhoto(String uid, XFile image) =>
+      _auth.updateProfilePhoto(uid, image);
   // Sign out the current user.
   Future<void> signOut() async {
     try {
       _profileSubscription?.cancel();
+      await NotificationService.instance.clearAccount();
       await _auth.signOut();
 
       firebaseUser = null;

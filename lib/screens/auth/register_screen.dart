@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/stocklink_icon_tile.dart';
 import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -1103,7 +1104,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Business Account Registration'),
+        title: const StockLinkScreenTitle('Business Account Registration', icon: Icons.person_add_rounded),
         leading: widget.onNavigateToLogin != null
             ? IconButton(
                 icon: const Icon(Icons.arrow_back_rounded),
@@ -1154,7 +1155,21 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         items: UserRole.values
                             .where((r) => r != UserRole.admin)
                             .map((r) => DropdownMenuItem(
-                                value: r, child: Text(r.displayName)))
+                                value: r,
+                                child: Row(children: [
+                                  StockLinkIconTile(
+                                    size: 28,
+                                    icon: switch (r) {
+                                      UserRole.company => Icons.factory_rounded,
+                                      UserRole.wholesaler => Icons.warehouse_rounded,
+                                      UserRole.shopkeeper => Icons.storefront_rounded,
+                                      UserRole.transporter => Icons.local_shipping_rounded,
+                                      UserRole.admin => Icons.admin_panel_settings_rounded,
+                                    },
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Flexible(child: Text(r.displayName, overflow: TextOverflow.ellipsis)),
+                                ])))
                             .toList(),
                         onChanged: (role) {
                           if (role != null) {

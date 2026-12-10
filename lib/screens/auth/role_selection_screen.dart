@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/stocklink_icon_tile.dart';
 
 class RoleSelectionScreen extends StatefulWidget {
   final Function(String role)? onRoleSelected;
@@ -24,40 +25,30 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
       'title': 'Company',
       'subtitle': '(Manufacturer)',
       'icon': Icons.factory_rounded,
-      'color': const Color(0xFFEFF6FF),
-      'iconColor': AppTheme.blue,
     },
     {
       'id': 'wholesaler',
       'title': 'Wholesaler',
       'subtitle': 'Buy in bulk & resell',
-      'icon': Icons.inventory_2_rounded,
-      'color': const Color(0xFFF0FDF4),
-      'iconColor': AppTheme.teal,
+      'icon': Icons.warehouse_rounded,
     },
     {
       'id': 'shopkeeper',
       'title': 'Shopkeeper',
       'subtitle': '(Retailer)',
       'icon': Icons.storefront_rounded,
-      'color': const Color(0xFFFFF7ED),
-      'iconColor': Colors.orange,
     },
     {
       'id': 'transporter',
       'title': 'Transporter',
       'subtitle': 'Deliver orders & cargo',
       'icon': Icons.local_shipping_rounded,
-      'color': const Color(0xFFEFF6FF),
-      'iconColor': AppTheme.blueDark,
     },
     {
       'id': 'admin',
       'title': 'Administrator',
       'subtitle': 'Manage platform & users',
       'icon': Icons.admin_panel_settings_rounded,
-      'color': const Color(0xFFFAF5FF),
-      'iconColor': AppTheme.purple,
     },
   ];
 
@@ -147,20 +138,9 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                     ),
                     child: Row(
                       children: [
-                        Container(
-                          width: 48,
-                          height: 48,
-                          decoration: BoxDecoration(
-                            color: roleInfo['color'] as Color,
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          child: Center(
-                            child: Icon(
-                              roleInfo['icon'] as IconData,
-                              color: roleInfo['iconColor'] as Color,
-                              size: 24,
-                            ),
-                          ),
+                        StockLinkIconTile(
+                          icon: roleInfo['icon'] as IconData,
+                          size: 48,
                         ),
                         const SizedBox(width: 16),
                         Expanded(
